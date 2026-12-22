@@ -1,5 +1,3 @@
-**Personal macOS fork** · [Mac 간 입력 공유 개선 계획과 개인 릴리스 운영](../docs/dev/mac-fork.ko.md)
-
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://github.com/deskflow/deskflow-artwork/blob/main/logo/deskflow-logo-dark-200px.png?raw=true">
   <source media="(prefers-color-scheme: light)" srcset="https://github.com/deskflow/deskflow-artwork/blob/main/logo/deskflow-logo-light-200px.png?raw=true">
