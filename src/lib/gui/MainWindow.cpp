@@ -315,6 +315,13 @@ void MainWindow::connectSlots()
   connect(ui->lineEditName, &QLineEdit::editingFinished, this, &MainWindow::setHostName);
 
   connect(m_networkMonitor, &NetworkMonitor::ipAddressesChanged, this, &MainWindow::updateIpLabel);
+#ifdef Q_OS_MACOS
+  connect(m_networkMonitor, &NetworkMonitor::directLinkRestored, this, [this] {
+    if (m_coreProcess.mode() == CoreMode::Server && m_coreProcess.isStarted() &&
+        m_coreProcess.connectionState() != ConnectionState::Connected)
+      m_coreProcess.restart();
+  });
+#endif
 }
 
 void MainWindow::toggleLogVisible(bool visible)
@@ -682,6 +689,22 @@ void MainWindow::createMenuBar()
   m_menuFile->addAction(m_actionQuit);
 
   m_menuEdit->addAction(m_actionSettings);
+#ifdef Q_OS_MACOS
+  auto *mac = m_menuEdit->addMenu(QStringLiteral("macOS (restart Deskflow after changes)"));
+  const auto option = [mac](const QString &name, const QString &key) {
+    auto *action = mac->addAction(name);
+    action->setCheckable(true);
+    action->setChecked(Settings::value(key).toBool());
+    QObject::connect(action, &QAction::toggled, mac, [key](bool checked) { Settings::setValue(key, checked); });
+  };
+  option(QStringLiteral("Server • Remote Caps Lock sends Control+Space"), Settings::Mac::RemoteCaps);
+  option(QStringLiteral("Server • Trackpad shortcuts"), Settings::Mac::TrackpadShortcuts);
+  option(QStringLiteral("Client • Move pointer out of Dock on departure"), Settings::Mac::AvoidDock);
+  option(QStringLiteral("Direct link recovery"), Settings::Mac::DirectLink);
+  mac->addSeparator();
+  option(QStringLiteral("Block outgoing clipboard"), Settings::Mac::BlockClipboardSend);
+  option(QStringLiteral("Block incoming clipboard"), Settings::Mac::BlockClipboardReceive);
+#endif
 
   m_menuView->addAction(m_logDock->toggleViewAction());
 

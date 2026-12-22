@@ -5,6 +5,7 @@
  */
 
 #include "NetworkMonitor.h"
+#include "common/Settings.h"
 
 #include <QAbstractSocket>
 #include <QList>
@@ -30,6 +31,11 @@ NetworkMonitor::NetworkMonitor(QObject *parent) : QObject(parent), m_checkTimer(
   connect(m_checkTimer, &QTimer::timeout, this, &NetworkMonitor::updateNetworkState);
 }
 
+NetworkMonitor::~NetworkMonitor()
+{
+  stopMonitoring();
+}
+
 void NetworkMonitor::startMonitoring(int intervalMs)
 {
   if (m_isMonitoring) {
@@ -38,8 +44,14 @@ void NetworkMonitor::startMonitoring(int intervalMs)
 
   updateNetworkState();
 
-  m_checkTimer->start(intervalMs);
   m_isMonitoring = true;
+#ifdef Q_OS_MACOS
+  if (Settings::value(Settings::Mac::DirectLink).toBool()) {
+    watchNetwork();
+    return;
+  }
+#endif
+  m_checkTimer->start(intervalMs);
 }
 
 void NetworkMonitor::stopMonitoring()
@@ -48,6 +60,10 @@ void NetworkMonitor::stopMonitoring()
     return;
   }
 
+#ifdef Q_OS_MACOS
+  unwatchNetwork();
+  m_missingAddress.clear();
+#endif
   m_checkTimer->stop();
   m_isMonitoring = false;
 }
@@ -147,6 +163,24 @@ void NetworkMonitor::setIpAddresses(const QStringList &newAddresses)
 void NetworkMonitor::updateNetworkState()
 {
   setIpAddresses(validAddresses());
+#ifdef Q_OS_MACOS
+  if (!Settings::value(Settings::Mac::DirectLink).toBool())
+    return;
+  const auto address = Settings::value(Settings::Core::Interface).toString();
+  const QHostAddress local(address);
+  if (!local.isLinkLocal()) {
+    m_missingAddress.clear();
+    return;
+  }
+  if (!linkAvailable(local, QNetworkInterface::allInterfaces())) {
+    m_missingAddress = address;
+  } else if (m_missingAddress == address) {
+    m_missingAddress.clear();
+    Q_EMIT directLinkRestored();
+  } else {
+    m_missingAddress.clear();
+  }
+#endif
 }
 
 } // namespace deskflow::gui

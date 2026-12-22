@@ -338,7 +338,7 @@ QVariant Settings::defaultValue(const QString &key)
     return 2048;
 
   if (key == Log::File)
-    return QStringLiteral("%1/%2.log").arg(QDir::homePath(), kAppId);
+    return QStringLiteral("%1/%2.log").arg(QDir::homePath(), kInstanceId);
 
   if (key == Log::Level)
     return QVariant::fromValue(LogLevel::Level::Info).toString();

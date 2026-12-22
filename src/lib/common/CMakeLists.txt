@@ -1,7 +1,11 @@
 # SPDX-FileCopyrightText: (C) 2024 - 2025 Chris Rizzitello <sithlord48@gmail.com>
 # SPDX-License-Identifier: MIT
 
-set(CORE_BINARY "${CMAKE_PROJECT_NAME}-core")
+set(INSTANCE_ID "${CMAKE_PROJECT_NAME}")
+if(APPLE AND MAC_PERSONAL_BUILD)
+  string(APPEND INSTANCE_ID "-personal")
+endif()
+set(CORE_BINARY "${INSTANCE_ID}-core")
 if(WIN32)
   string(APPEND CORE_BINARY ".exe")
 endif()

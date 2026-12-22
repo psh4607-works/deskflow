@@ -89,7 +89,6 @@ OSXComputer::OSXComputer(IEventQueue *events, bool isPrimary, bool enableLangSyn
       m_isOnComputer(m_isPrimary),
       m_cursorPosValid(false),
       MouseButtonEventMap(NumButtonIDs),
-      m_cursorHidden(false),
       m_keyState(nullptr),
       m_sequenceNumber(0),
       m_screensaver(nullptr),
@@ -230,6 +229,8 @@ void *OSXComputer::getEventTarget() const
 
 bool OSXComputer::getClipboard(ClipboardID, IClipboard *dst) const
 {
+  if (Settings::value(Settings::Mac::BlockClipboardSend).toBool())
+    return false;
   Clipboard::copy(dst, &m_pasteboard);
   return true;
 }
@@ -643,6 +644,7 @@ void OSXComputer::fakeMouseWheel(ScrollDelta delta) const
 
 void OSXComputer::showCursor()
 {
+  cancelCursorRetry();
   LOG_DEBUG("showing cursor");
 
   CFStringRef propertyString = CFStringCreateWithCString(nullptr, "SetsCursorInBackground", kCFStringEncodingMacRoman);
@@ -651,17 +653,45 @@ void OSXComputer::showCursor()
 
   CFRelease(propertyString);
 
-  CGError error = CGDisplayShowCursor(m_displayID);
-  if (error != kCGErrorSuccess) {
-    LOG_ERR("failed to show cursor, error=%d", error);
+  while (m_cursorHideCount > 0) {
+    const auto error = CGDisplayShowCursor(m_displayID);
+    if (error != kCGErrorSuccess) {
+      LOG_ERR("failed to show cursor, error=%d", error);
+      break;
+    }
+    --m_cursorHideCount;
   }
 
   // appears to fix "mouse randomly not showing" bug
   CGAssociateMouseAndMouseCursorPosition(true);
 
   logCursorVisibility();
+}
 
-  m_cursorHidden = false;
+void OSXComputer::cancelCursorRetry()
+{
+  if (!m_cursorRetry)
+    return;
+  m_events->removeHandler(EventTypes::Timer, m_cursorRetry);
+  m_events->deleteTimer(m_cursorRetry);
+  m_cursorRetry = nullptr;
+}
+
+void OSXComputer::scheduleCursorRetry()
+{
+  cancelCursorRetry();
+  // macOS can reveal the cursor after the last queued motion reaches the menu bar.
+  // Keep the mouse detached while the client has focus.
+  m_cursorRetry = m_events->newOneShotTimer(0.12, nullptr);
+  m_events->addHandler(EventTypes::Timer, m_cursorRetry, [this](const auto &) {
+    cancelCursorRetry();
+    if (m_isOnComputer || m_cursorHideCount >= 2)
+      return;
+    if (CGDisplayHideCursor(m_displayID) == kCGErrorSuccess)
+      ++m_cursorHideCount;
+    else
+      LOG_WARN("could not refresh server cursor hiding");
+  });
 }
 
 void OSXComputer::hideCursor()
@@ -674,7 +704,7 @@ void OSXComputer::hideCursor()
 
   CFRelease(propertyString);
 
-  CGError error = CGDisplayHideCursor(m_displayID);
+  CGError error = m_cursorHideCount ? kCGErrorSuccess : CGDisplayHideCursor(m_displayID);
   if (error != kCGErrorSuccess) {
     LOG_ERR("failed to hide cursor, error=%d", error);
   }
@@ -684,11 +714,17 @@ void OSXComputer::hideCursor()
 
   logCursorVisibility();
 
-  m_cursorHidden = true;
+  if (error == kCGErrorSuccess && !m_cursorHideCount)
+    ++m_cursorHideCount;
 }
 
 void OSXComputer::enable()
 {
+  m_remoteCaps = m_isPrimary && Settings::value(Settings::Mac::RemoteCaps).toBool();
+  m_trackpad = m_isPrimary && Settings::value(Settings::Mac::TrackpadShortcuts).toBool();
+  if (m_trackpad)
+    deskflow::mac::RemoteInput::start();
+
   // watch the clipboard
   m_clipboardTimer = m_events->newTimer(1.0, nullptr);
   m_events->addHandler(EventTypes::Timer, m_clipboardTimer, [this](const auto &) { checkClipboards(); });
@@ -748,6 +784,8 @@ void OSXComputer::enable()
 
 void OSXComputer::disable()
 {
+  if (m_trackpad)
+    deskflow::mac::RemoteInput::stop();
   showCursor();
 
   // FIXME -- stop watching jump zones, stop capturing input
@@ -789,6 +827,8 @@ void OSXComputer::disable()
 
 void OSXComputer::enter()
 {
+  if (m_trackpad)
+    deskflow::mac::RemoteInput::setTarget(nullptr);
   m_isOnComputer = true;
   showCursor();
 
@@ -818,6 +858,9 @@ bool OSXComputer::canLeave()
 
 void OSXComputer::leave()
 {
+  if (!m_isPrimary && m_isOnComputer && m_buttonState.getFirstButtonDown() == -1 &&
+      Settings::value(Settings::Mac::AvoidDock).toBool())
+    deskflow::mac::RemoteInput::parkCursor();
   hideCursor();
 
   if (m_isPrimary) {
@@ -831,10 +874,16 @@ void OSXComputer::leave()
 
   // now off computer
   m_isOnComputer = false;
+  if (m_isPrimary)
+    scheduleCursorRetry();
+  if (m_trackpad)
+    deskflow::mac::RemoteInput::setTarget(this);
 }
 
 bool OSXComputer::setClipboard(ClipboardID, const IClipboard *src)
 {
+  if (Settings::value(Settings::Mac::BlockClipboardReceive).toBool())
+    return false;
   if (src != nullptr) {
     LOG_DEBUG("setting clipboard");
     Clipboard::copy(&m_pasteboard, src);
@@ -845,7 +894,7 @@ bool OSXComputer::setClipboard(ClipboardID, const IClipboard *src)
 void OSXComputer::checkClipboards()
 {
   LOG_VERBOSE("checking clipboard");
-  if (m_pasteboard.synchronize()) {
+  if (m_pasteboard.synchronize() && !Settings::value(Settings::Mac::BlockClipboardSend).toBool()) {
     LOG_DEBUG("clipboard changed");
     sendClipboardEvent(EventTypes::ClipboardGrabbed, kClipboardClipboard);
     sendClipboardEvent(EventTypes::ClipboardGrabbed, kClipboardSelection);
@@ -1077,6 +1126,63 @@ void OSXComputer::displayReconfigurationCallback(
   }
 }
 
+void OSXComputer::sendShortcut(deskflow::mac::Action action)
+{
+  using deskflow::mac::Action;
+  constexpr auto modifiers =
+      kCGEventFlagMaskCommand | kCGEventFlagMaskControl | kCGEventFlagMaskAlternate | kCGEventFlagMaskShift;
+  if (m_isOnComputer || (CGEventSourceFlagsState(kCGEventSourceStateHIDSystemState) & modifiers))
+    return;
+
+  KeyID key;
+  KeyModifierMask mask = KeyModifierControl;
+  switch (action) {
+  case Action::Next:
+    key = kKeyRight;
+    break;
+  case Action::Previous:
+    key = kKeyLeft;
+    break;
+  case Action::Mission:
+    key = kKeyUp;
+    break;
+  case Action::Windows:
+    key = kKeyDown;
+    break;
+  case Action::Language:
+    key = ' ';
+    break;
+  case Action::Back:
+    key = '[';
+    mask = KeyModifierSuper;
+    break;
+  case Action::Forward:
+    key = ']';
+    mask = KeyModifierSuper;
+    break;
+  case Action::ZoomIn:
+    key = '=';
+    mask = KeyModifierSuper;
+    break;
+  case Action::ZoomOut:
+    key = '-';
+    mask = KeyModifierSuper;
+    break;
+  default:
+    return;
+  }
+
+  // Reserve two buttons outside the Mac virtual key range for transient shortcuts.
+  const KeyID modifier = mask == KeyModifierControl ? kKeyControl_L : kKeySuper_L;
+  const auto post = [this](EventTypes type, KeyID id, KeyModifierMask flags, KeyButton button) {
+    m_events->addEvent(Event(type, getEventTarget(), IKeyState::KeyInfo::alloc(id, flags, button, 1)));
+  };
+  post(EventTypes::KeyStateKeyDown, modifier, mask, 510);
+  post(EventTypes::KeyStateKeyDown, key, mask, 511);
+  post(EventTypes::KeyStateKeyUp, key, mask, 511);
+  post(EventTypes::KeyStateKeyUp, modifier, 0, 510);
+}
+
 bool OSXComputer::onKey(CGEventRef event)
 {
   CGEventType eventKind = CGEventGetType(event);
@@ -1085,6 +1191,16 @@ bool OSXComputer::onKey(CGEventRef event)
   uint32_t virtualKey = CGEventGetIntegerValueField(event, kCGKeyboardEventKeycode);
   CGEventFlags macMask = CGEventGetFlags(event);
   LOG_VERBOSE("event: Key event kind: %d, keycode=%d", eventKind, virtualKey);
+
+  if (m_remoteCaps && !m_isOnComputer) {
+    if (virtualKey == kVK_CapsLock) {
+      if (eventKind == kCGEventFlagsChanged)
+        sendShortcut(deskflow::mac::Action::Language);
+      return true;
+    }
+    macMask &= ~kCGEventFlagMaskAlphaShift;
+    CGEventSetFlags(event, macMask);
+  }
 
   // Special handling to track state of modifiers
   if (eventKind == kCGEventFlagsChanged) {
@@ -1661,7 +1777,7 @@ OSXComputer::handleCGInputEventSecondary(CGEventTapProxy proxy, CGEventType type
   return event;
 
   OSXComputer *computer = (OSXComputer *)refcon;
-  if (computer->m_cursorHidden && type == kCGEventMouseMoved) {
+  if (computer->m_cursorHideCount && type == kCGEventMouseMoved) {
 
     CGPoint pos = CGEventGetLocation(event);
     if (pos.x != computer->m_xCenter || pos.y != computer->m_yCenter) {
@@ -1698,6 +1814,8 @@ CGEventRef OSXComputer::handleCGInputEvent(CGEventTapProxy proxy, CGEventType ty
     computer->onMouseMove(event);
     break;
   case kCGEventScrollWheel:
+    if (computer->m_trackpad && deskflow::mac::RemoteInput::suppressScroll())
+      return nullptr;
     computer->onMouseWheel(
         computer->mapScrollWheelToDeskflow(CGEventGetIntegerValueField(event, kCGScrollWheelEventDeltaAxis2)),
         computer->mapScrollWheelToDeskflow(CGEventGetIntegerValueField(event, kCGScrollWheelEventDeltaAxis1))

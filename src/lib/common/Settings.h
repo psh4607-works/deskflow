@@ -34,6 +34,16 @@ public:
   inline const static auto UserSettingFile = QStringLiteral("%1/%2.conf").arg(UserDir, kAppName);
   inline const static auto SystemSettingFile = QStringLiteral("%1/%2.conf").arg(SystemDir, kAppName);
 
+  struct Mac
+  {
+    inline static const auto RemoteCaps = QStringLiteral("mac/remoteCaps");
+    inline static const auto TrackpadShortcuts = QStringLiteral("mac/trackpadShortcuts");
+    inline static const auto AvoidDock = QStringLiteral("mac/avoidDock");
+    inline static const auto BlockClipboardSend = QStringLiteral("mac/blockClipboardSend");
+    inline static const auto BlockClipboardReceive = QStringLiteral("mac/blockClipboardReceive");
+    inline static const auto DirectLink = QStringLiteral("mac/directLink");
+  };
+
   struct Client
   {
     inline static const auto DynamicConnectionRetry = QStringLiteral("client/dynamicConnectionInterval");
@@ -267,6 +277,7 @@ private:
     , QStringLiteral("core")
     , QStringLiteral("daemon")
     , QStringLiteral("gui")
+    , QStringLiteral("mac")
     , QStringLiteral("log")
     , QStringLiteral("security")
     , QStringLiteral("server")
@@ -275,6 +286,12 @@ private:
 
   inline static const QStringList m_validKeys = {
       Client::DynamicConnectionRetry
+    , Mac::RemoteCaps
+    , Mac::TrackpadShortcuts
+    , Mac::AvoidDock
+    , Mac::BlockClipboardSend
+    , Mac::BlockClipboardReceive
+    , Mac::DirectLink
     , Client::InvertYScroll
     , Client::InvertXScroll
     , Client::LanguageSync
@@ -342,6 +359,12 @@ private:
   // When checking the default values this list contains the ones that default to false.
   inline static const QStringList m_defaultFalseValues = {
       Gui::Autohide
+    , Mac::RemoteCaps
+    , Mac::TrackpadShortcuts
+    , Mac::AvoidDock
+    , Mac::BlockClipboardSend
+    , Mac::BlockClipboardReceive
+    , Mac::DirectLink
     , Gui::AutoStartCore
     , Gui::ShownFirstConnectedMessage
     , Gui::ShownServerFirstStartMessage

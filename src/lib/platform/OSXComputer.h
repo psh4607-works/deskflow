@@ -10,6 +10,8 @@
 
 #include "deskflow/PlatformComputer.h"
 #include "platform/OSXClipboard.h"
+#include "platform/OSXInput.h"
+#include <atomic>
 #include "platform/OSXPowerManager.h"
 
 #include <Carbon/Carbon.h>
@@ -42,7 +44,7 @@ class IEventQueue;
 class Mutex;
 
 //! Implementation of IPlatformComputer for OS X
-class OSXComputer : public PlatformComputer
+class OSXComputer : public PlatformComputer, private deskflow::mac::OSXInputTarget
 {
 public:
   OSXComputer(IEventQueue *events, bool isPrimary, bool enableLangSync = false);
@@ -122,6 +124,7 @@ private:
 
   void constructMouseButtonEventMap();
 
+  void sendShortcut(deskflow::mac::Action action) override;
   bool onKey(CGEventRef event);
 
   void onMediaKey(CGEventRef event);
@@ -131,6 +134,8 @@ private:
   // Added here to allow the carbon cursor hack to be called.
   void showCursor();
   void hideCursor();
+  void cancelCursorRetry();
+  void scheduleCursorRetry();
 
   // map deskflow mouse button to mac buttons
   ButtonID mapDeskflowButtonToMac(uint16_t) const;
@@ -222,7 +227,9 @@ private:
   bool m_isPrimary;
 
   // true if mouse has entered the screen
-  bool m_isOnComputer;
+  std::atomic_bool m_isOnComputer;
+  bool m_remoteCaps = false;
+  bool m_trackpad = false;
 
   // the display
   CGDirectDisplayID m_displayID;
@@ -250,7 +257,8 @@ private:
   using MouseButtonEventMapType = std::map<uint16_t, CGEventType>;
   std::vector<MouseButtonEventMapType> MouseButtonEventMap;
 
-  bool m_cursorHidden;
+  unsigned m_cursorHideCount = 0;
+  EventQueueTimer *m_cursorRetry = nullptr;
 
   // keyboard stuff
   OSXKeyState *m_keyState;

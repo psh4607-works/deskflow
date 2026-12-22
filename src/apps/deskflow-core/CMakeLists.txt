@@ -45,6 +45,10 @@ install(
   RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
 )
 
+if(APPLE AND MAC_PERSONAL_BUILD)
+  set_target_properties(${target} PROPERTIES OUTPUT_NAME "${CMAKE_PROJECT_NAME}-personal-core")
+endif()
+
 if(BUILD_OSX_BUNDLE)
   set_target_properties(${target} PROPERTIES
     BUILD_WITH_INSTALL_RPATH TRUE

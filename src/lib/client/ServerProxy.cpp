@@ -7,6 +7,7 @@
  */
 
 #include "client/ServerProxy.h"
+#include "common/Settings.h"
 
 #include "base/IEventQueue.h"
 #include "base/Log.h"
@@ -73,6 +74,10 @@ void ServerProxy::resetKeepAliveAlarm()
 void ServerProxy::setKeepAliveRate(double rate)
 {
   m_keepAliveAlarm = rate * kKeepAlivesUntilDeath;
+#ifdef Q_OS_MACOS
+  if (rate > 0 && Settings::value(Settings::Mac::DirectLink).toBool())
+    m_keepAliveAlarm = std::max(10.0, m_keepAliveAlarm);
+#endif
   resetKeepAliveAlarm();
 }
 

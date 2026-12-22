@@ -33,4 +33,16 @@ void NetworkMonitorTests::testVirtualInterface()
   QVERIFY(!NetworkMonitor::isVirtualInterface(QStringLiteral("wifi")));
   QVERIFY(!NetworkMonitor::isVirtualInterface(QStringLiteral("wlan0")));
 }
+#ifdef Q_OS_MACOS
+void NetworkMonitorTests::testScopedAddress()
+{
+  const auto interfaces = QNetworkInterface::allInterfaces();
+  QVERIFY(!NetworkMonitor::linkAvailable(QHostAddress::LocalHost, {}));
+  QVERIFY(NetworkMonitor::linkAvailable(QHostAddress::LocalHost, interfaces));
+  QHostAddress address(QHostAddress::LocalHostIPv6);
+  address.setScopeId(QStringLiteral("nonexistent-test-interface"));
+  QVERIFY(!NetworkMonitor::linkAvailable(address, interfaces));
+}
+#endif
+
 QTEST_MAIN(NetworkMonitorTests)

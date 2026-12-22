@@ -390,6 +390,10 @@ ISocketFactory *ClientApp::getSocketFactory() const
 
 double ClientApp::retryTime() const
 {
+#ifdef Q_OS_MACOS
+  if (Settings::value(Settings::Mac::DirectLink).toBool())
+    return 1;
+#endif
   if (!Settings::value(Settings::Client::DynamicConnectionRetry).toBool() || m_retryCount < 300) // 5 minutes
     return 1;
   if (m_retryCount < 360) // 5 minutes

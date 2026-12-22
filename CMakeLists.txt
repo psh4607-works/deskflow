@@ -104,6 +104,13 @@ set(CMAKE_PROJECT_VENDOR "${CMAKE_PROJECT_PROPER_NAME} Devs")
 set(CMAKE_PROJECT_COPYRIGHT "(C) 2024-2026 ${CMAKE_PROJECT_VENDOR}")
 set(CMAKE_PROJECT_CONTACT "${CMAKE_PROJECT_PROPER_NAME} <maintainers@deskflow.org>")
 set(CMAKE_PROJECT_REV_FQDN "org.deskflow.deskflow")
+if(APPLE)
+  option(MAC_PERSONAL_BUILD "Use a separate macOS app and settings directory" OFF)
+  if(MAC_PERSONAL_BUILD)
+    set(CMAKE_PROJECT_PROPER_NAME "DeskflowPersonal")
+    set(CMAKE_PROJECT_REV_FQDN "io.github.psh4607-works.deskflow")
+  endif()
+endif()
 
 #Unset the vars used in the project call
 unset(DESKFLOW_VERSION_MAJOR)

@@ -1,0 +1,114 @@
+// SPDX-License-Identifier: GPL-2.0-only WITH LicenseRef-OpenSSL-Exception
+
+#pragma once
+
+#include <CoreGraphics/CoreGraphics.h>
+#include <algorithm>
+#include <cmath>
+#include <optional>
+
+namespace deskflow::mac {
+
+inline std::optional<CGPoint> parkingPoint(CGRect display, CGRect dock, CGPoint pointer)
+{
+  if (!std::isfinite(dock.origin.x) || !std::isfinite(dock.origin.y) || !std::isfinite(dock.size.width) ||
+      !std::isfinite(dock.size.height) || dock.size.width <= 0 || dock.size.height <= 0 ||
+      !CGRectContainsPoint(display, pointer) || !CGRectContainsPoint(dock, pointer) || display.size.width <= 2)
+    return {};
+
+  const auto overlap = CGRectIntersection(display, dock);
+  const bool right = overlap.size.height > overlap.size.width && CGRectGetMidX(overlap) > CGRectGetMidX(display);
+  const CGPoint local{
+      right ? 0 : display.size.width - 1, display.size.height - std::min(120., display.size.height / 2)
+  };
+  if (CGRectContainsPoint(dock, {display.origin.x + local.x, display.origin.y + local.y}))
+    return {};
+  return local;
+}
+
+enum class Action
+{
+  None,
+  Next,
+  Previous,
+  Mission,
+  Windows,
+  Back,
+  Forward,
+  ZoomIn,
+  ZoomOut,
+  Language
+};
+
+struct Frame
+{
+  int fingers = 0;
+  double x = 0;
+  double y = 0;
+  double span = 0;
+  double time = 0;
+};
+
+class Gesture
+{
+public:
+  Action update(Frame frame)
+  {
+    if (!frame.fingers) {
+      *this = {};
+      return Action::None;
+    }
+    // A partial release must never start a second gesture.
+    if (m_done || frame.fingers < m_start.fingers)
+      return Action::None;
+    if (frame.fingers != m_start.fingers) {
+      m_start = frame;
+      return Action::None;
+    }
+    const double dx = frame.x - m_start.x;
+    const double dy = frame.y - m_start.y;
+    const double span = frame.span - m_start.span;
+    const double elapsed = frame.time - m_start.time;
+    if (frame.fingers == 4 && elapsed < 1.2) {
+      if (std::abs(dx) > .092 && std::abs(dx) > 1.4 * std::abs(dy))
+        return finish(dx < 0 ? Action::Next : Action::Previous);
+      if (std::abs(dy) > .076 && std::abs(dy) > 1.4 * std::abs(dx))
+        return finish(dy > 0 ? Action::Mission : Action::Windows);
+    }
+    if (frame.fingers == 2) {
+      if (std::abs(span) > .078 && std::abs(span) > 1.45 * std::hypot(dx, dy))
+        return finish(span > 0 ? Action::ZoomIn : Action::ZoomOut);
+      if (std::abs(dx) > .21 && std::abs(dx) > 3 * std::abs(dy) && std::abs(span) < .06 && elapsed < .48)
+        return finish(dx > 0 ? Action::Back : Action::Forward);
+    }
+    return Action::None;
+  }
+
+private:
+  Action finish(Action action)
+  {
+    m_done = true;
+    return action;
+  }
+
+  Frame m_start;
+  bool m_done = false;
+};
+
+class RemoteInput
+{
+public:
+  static void parkCursor();
+  static void start();
+  static void stop();
+  static bool suppressScroll();
+  static void setTarget(class OSXInputTarget *target);
+};
+
+class OSXInputTarget
+{
+public:
+  virtual void sendShortcut(Action action) = 0;
+  virtual ~OSXInputTarget() = default;
+};
+} // namespace deskflow::mac

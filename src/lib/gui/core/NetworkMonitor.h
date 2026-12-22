@@ -8,6 +8,7 @@
 
 #include <QHostAddress>
 #include <QList>
+#include <QNetworkInterface>
 #include <QObject>
 
 class QTimer;
@@ -33,7 +34,7 @@ public:
   /**
    * @brief Destroy the NetworkMonitor object
    */
-  ~NetworkMonitor() override = default;
+  ~NetworkMonitor() override;
 
   /**
    * @brief Start network monitoring
@@ -51,6 +52,9 @@ public:
    * @return IP address list
    */
   static QStringList validAddresses();
+#ifdef Q_OS_MACOS
+  static bool linkAvailable(const QHostAddress &local, const QList<QNetworkInterface> &interfaces);
+#endif
 
   /**
    * @brief Check if a network interface is virtual
@@ -65,8 +69,18 @@ Q_SIGNALS:
    * @param addresses New IP address list
    */
   void ipAddressesChanged(const QStringList &addresses);
+#ifdef Q_OS_MACOS
+  void directLinkRestored();
+#endif
 
 private:
+#ifdef Q_OS_MACOS
+  void watchNetwork();
+  void unwatchNetwork();
+  struct Watch;
+  Watch *m_watch = nullptr;
+  QString m_missingAddress;
+#endif
   void setIpAddresses(const QStringList &newAddresses);
 
   /**
