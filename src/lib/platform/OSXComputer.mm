@@ -277,6 +277,9 @@ void OSXComputer::warpCursor(int32_t x, int32_t y)
     return;
   }
 
+  // PrimaryClient::enter requests a warp before the enter callback.
+  m_cursorDiagnostics.endRemote();
+
   // move cursor without generating events
   CGPoint pos;
   pos.x = x;
@@ -655,6 +658,7 @@ void OSXComputer::showCursor()
 
   while (m_cursorHideCount > 0) {
     const auto error = CGDisplayShowCursor(m_displayID);
+    m_cursorDiagnostics.record("show", error);
     if (error != kCGErrorSuccess) {
       LOG_ERR("failed to show cursor, error=%d", error);
       break;
@@ -663,7 +667,7 @@ void OSXComputer::showCursor()
   }
 
   // appears to fix "mouse randomly not showing" bug
-  CGAssociateMouseAndMouseCursorPosition(true);
+  m_cursorDiagnostics.record("associate-show", CGAssociateMouseAndMouseCursorPosition(true));
 
   logCursorVisibility();
 }
@@ -687,7 +691,9 @@ void OSXComputer::scheduleCursorRetry()
     cancelCursorRetry();
     if (m_isOnComputer || m_cursorHideCount >= 2)
       return;
-    if (CGDisplayHideCursor(m_displayID) == kCGErrorSuccess)
+    const auto error = CGDisplayHideCursor(m_displayID);
+    m_cursorDiagnostics.record("hide-retry", error);
+    if (error == kCGErrorSuccess)
       ++m_cursorHideCount;
     else
       LOG_WARN("could not refresh server cursor hiding");
@@ -705,12 +711,13 @@ void OSXComputer::hideCursor()
   CFRelease(propertyString);
 
   CGError error = m_cursorHideCount ? kCGErrorSuccess : CGDisplayHideCursor(m_displayID);
+  m_cursorDiagnostics.record(m_cursorHideCount ? "already-hidden" : "hide", error);
   if (error != kCGErrorSuccess) {
     LOG_ERR("failed to hide cursor, error=%d", error);
   }
 
   // appears to fix "mouse randomly not hiding" bug
-  CGAssociateMouseAndMouseCursorPosition(true);
+  m_cursorDiagnostics.record("associate-hide", CGAssociateMouseAndMouseCursorPosition(true));
 
   logCursorVisibility();
 
@@ -774,16 +781,21 @@ void OSXComputer::enable()
       });
       dispatch_semaphore_wait(sem, DISPATCH_TIME_FOREVER);
       dispatch_release(sem);
+      m_cursorDiagnostics.record(CGEventTapIsEnabled(m_eventTapPort) ? "tap-enabled" : "tap-inactive");
     } else {
+      m_cursorDiagnostics.record("tap-source-failed");
       LOG_ERR("failed to create a CFRunLoopSourceRef for the quartz event tap");
     }
   } else {
+    m_cursorDiagnostics.record("tap-create-failed");
     LOG_ERR("failed to create quartz event tap");
   }
 }
 
 void OSXComputer::disable()
 {
+  m_cursorDiagnostics.endRemote();
+  m_cursorDiagnostics.record("disable");
   if (m_trackpad)
     deskflow::mac::RemoteInput::stop();
   showCursor();
@@ -804,6 +816,7 @@ void OSXComputer::disable()
 
   if (m_eventTapPort) {
     CGEventTapEnable(m_eventTapPort, false);
+    m_cursorDiagnostics.record("tap-stopped");
     CFMachPortInvalidate(m_eventTapPort);
     CFRelease(m_eventTapPort);
     m_eventTapPort = nullptr;
@@ -827,6 +840,8 @@ void OSXComputer::disable()
 
 void OSXComputer::enter()
 {
+  m_cursorDiagnostics.endRemote();
+  m_cursorDiagnostics.record("enter");
   if (m_trackpad)
     deskflow::mac::RemoteInput::setTarget(nullptr);
   m_isOnComputer = true;
@@ -834,7 +849,7 @@ void OSXComputer::enter()
 
   if (m_isPrimary) {
     // re-couple the mouse to the cursor, undoing the capture from leave()
-    CGAssociateMouseAndMouseCursorPosition(true);
+    m_cursorDiagnostics.record("attach", CGAssociateMouseAndMouseCursorPosition(true));
     setZeroSuppressionInterval();
   } else {
     // reset buttons
@@ -858,6 +873,7 @@ bool OSXComputer::canLeave()
 
 void OSXComputer::leave()
 {
+  m_cursorDiagnostics.record("leave");
   if (!m_isPrimary && m_isOnComputer && m_buttonState.getFirstButtonDown() == -1 &&
       Settings::value(Settings::Mac::AvoidDock).toBool())
     deskflow::mac::RemoteInput::parkCursor();
@@ -869,7 +885,9 @@ void OSXComputer::leave()
     // capture the mouse: freeze the cursor so no local app sees motion while on
     // a client (onMouseMove reads raw deltas instead). must follow hideCursor(),
     // which re-associates. re-coupled in enter()/disable().
-    CGAssociateMouseAndMouseCursorPosition(false);
+    const auto result = CGAssociateMouseAndMouseCursorPosition(false);
+    m_cursorDiagnostics.record("detach", result);
+    m_cursorDiagnostics.beginRemote();
   }
 
   // now off computer
@@ -1067,6 +1085,7 @@ bool OSXComputer::onMouseMove(CGEventRef event)
     LOG_VERBOSE("mouse delta %+d,%+d", dx, dy);
 
     if (dx != 0 || dy != 0) {
+      m_cursorDiagnostics.onMotion();
       sendEvent(EventTypes::PrimaryComputerMotionOnSecondary, MotionInfo::alloc(dx, dy));
     }
   }
@@ -1772,6 +1791,10 @@ bool OSXComputer::HotKeyItem::operator<(const HotKeyItem &x) const
 CGEventRef
 OSXComputer::handleCGInputEventSecondary(CGEventTapProxy proxy, CGEventType type, CGEventRef event, void *refcon)
 {
+  if (type == kCGEventTapDisabledByTimeout || type == kCGEventTapDisabledByUserInput)
+    static_cast<OSXComputer *>(refcon)->m_cursorDiagnostics.record(
+        type == kCGEventTapDisabledByTimeout ? "tap-timeout" : "tap-disabled-by-user"
+    );
   // this fix is really screwing with the correct show/hide behavior. it
   // should be tested better before reintroducing.
   return event;
@@ -1827,13 +1850,18 @@ CGEventRef OSXComputer::handleCGInputEvent(CGEventTapProxy proxy, CGEventType ty
     computer->onKey(event);
     break;
   case kCGEventTapDisabledByTimeout:
+    computer->m_cursorDiagnostics.record("tap-timeout");
     // Re-enable our event-tap if we still have accessibility permissions
     if (computer->checkAXPermissions()) {
       CGEventTapEnable(computer->m_eventTapPort, true);
+      computer->m_cursorDiagnostics.record(
+          CGEventTapIsEnabled(computer->m_eventTapPort) ? "tap-resumed" : "tap-resume-failed"
+      );
       LOG_INFO("quartz event tap was disabled by timeout, re-enabling");
     }
     break;
   case kCGEventTapDisabledByUserInput:
+    computer->m_cursorDiagnostics.record("tap-disabled-by-user");
     LOG_ERR("quartz event tap was disabled by user input");
     break;
   case NX_NULLEVENT:

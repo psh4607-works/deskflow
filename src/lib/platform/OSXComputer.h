@@ -10,6 +10,7 @@
 
 #include "deskflow/PlatformComputer.h"
 #include "platform/OSXClipboard.h"
+#include "platform/OSXCursorDiagnostics.h"
 #include "platform/OSXInput.h"
 #include <atomic>
 #include "platform/OSXPowerManager.h"
@@ -225,6 +226,7 @@ private:
 
   // true if screen is being used as a primary screen, false otherwise
   bool m_isPrimary;
+  deskflow::mac::CursorDiagnostics m_cursorDiagnostics{m_isPrimary};
 
   // true if mouse has entered the screen
   std::atomic_bool m_isOnComputer;

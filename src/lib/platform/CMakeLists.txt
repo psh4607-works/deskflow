@@ -94,6 +94,8 @@ elseif(APPLE)
     OSXCocoaApp.m
     OSXComputer.h
     OSXComputer.mm
+    OSXCursorDiagnostics.h
+    OSXCursorDiagnostics.mm
     OSXInput.h
     OSXInput.mm
     OSXEventQueueBuffer.cpp
@@ -197,6 +199,9 @@ if(UNIX)
   target_link_libraries(platform PRIVATE net app)
 
   if(APPLE)
+    if(MAC_PERSONAL_BUILD)
+      target_compile_definitions(platform PRIVATE MAC_PERSONAL_BUILD)
+    endif()
     find_library(COCOA_LIBRARY Cocoa)
     target_link_libraries(platform PUBLIC ${COCOA_LIBRARY})
   else()

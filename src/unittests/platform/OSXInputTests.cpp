@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only WITH LicenseRef-OpenSSL-Exception
 
+#include "platform/OSXCursorDiagnostics.h"
 #include "platform/OSXInput.h"
 
+#include <QTemporaryDir>
 #include <QTest>
 
 using namespace deskflow::mac;
@@ -10,6 +12,99 @@ class OSXInputTests : public QObject
 {
   Q_OBJECT
 private Q_SLOTS:
+  void reportLocalMotionOncePerRemoteVisit()
+  {
+    CursorMotion motion;
+    QVERIFY(!motion.changed({150, 30}));
+    motion.begin({150, 30});
+    QVERIFY(!motion.changed({150, 30}));
+    QVERIFY(motion.changed({151, 30}));
+    QVERIFY(!motion.changed({152, 31}));
+    motion.begin({152, 31});
+    QVERIFY(motion.changed({152, 32}));
+    motion.begin({152, 32});
+    motion.end();
+    QVERIFY(!motion.changed({152, 33}));
+  }
+
+  void cursorLogRetention()
+  {
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    QFile unrelated(dir.filePath("cursor-2020-01-01-extra.log"));
+    QVERIFY(unrelated.open(QIODevice::WriteOnly));
+    unrelated.close();
+    CursorLog log(dir.path());
+    const auto now = QDateTime::fromString("2026-12-22T12:00:00.123Z", Qt::ISODateWithMs);
+    QVERIFY(log.append(now.addDays(-14), "enter"));
+    QVERIFY(log.append(now.addDays(-13), "leave"));
+    QVERIFY(log.append(now, "tap-disabled"));
+    QVERIFY(log.append(now, "tap-enabled"));
+    QVERIFY(!QFile::exists(dir.filePath("cursor-2026-12-08.log")));
+    QVERIFY(unrelated.exists());
+    QVERIFY(QFile::exists(dir.filePath("cursor-2026-12-09.log")));
+    QFile file(dir.filePath("cursor-2026-12-22.log"));
+    QVERIFY(file.open(QIODevice::ReadWrite));
+    QCOMPARE(
+        file.readAll(), QByteArray("2026-12-22T12:00:00.123Z tap-disabled\n2026-12-22T12:00:00.123Z tap-enabled\n")
+    );
+    QVERIFY(file.resize(7000000));
+    QVERIFY(!log.append(now, "overflow"));
+    QCOMPARE(file.size(), 7000000);
+  }
+
+  void flushCursorLogOnShutdown()
+  {
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const auto path = dir.filePath("logs");
+    {
+      CursorDiagnostics diagnostics(true, path, [] { return CGPointZero; });
+      diagnostics.record("detach", 17);
+      diagnostics.record("enter");
+    }
+    const auto files = QDir(path).entryList({"cursor-*.log"}, QDir::Files, QDir::Name);
+    QVERIFY(!files.empty());
+    QByteArray lines;
+    for (const auto &name : files) {
+      QFile file(QDir(path).filePath(name));
+      QVERIFY(file.open(QIODevice::ReadOnly));
+      lines += file.readAll();
+    }
+    QVERIFY(lines.contains(" server detach result=17\n"));
+    QVERIFY(lines.endsWith(" server enter\n"));
+  }
+
+  void ignoreReturnWarpAfterRemoteMotion()
+  {
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    CGPoint point{100, 42};
+    {
+      CursorDiagnostics diagnostics(true, dir.path(), [&point] { return point; });
+      diagnostics.record("first-visit");
+      diagnostics.beginRemote();
+      diagnostics.endRemote();
+      point.x += 10;
+      diagnostics.onMotion();
+      diagnostics.endRemote();
+      diagnostics.beginRemote();
+      diagnostics.record("second-visit");
+      point.y += 10;
+      diagnostics.onMotion();
+      diagnostics.endRemote();
+      diagnostics.record("enter");
+    }
+    QByteArray lines;
+    for (const auto &name : QDir(dir.path()).entryList({"cursor-*.log"})) {
+      QFile file(dir.filePath(name));
+      QVERIFY(file.open(QIODevice::ReadOnly));
+      lines += file.readAll();
+    }
+    QCOMPARE(lines.count("local-pointer-moved"), 1);
+    QVERIFY(lines.indexOf("local-pointer-moved") > lines.indexOf("second-visit"));
+  }
+
   void dockOnExternalScreen()
   {
     const CGRect screen = CGRectMake(-300, -900, 1440, 900);
