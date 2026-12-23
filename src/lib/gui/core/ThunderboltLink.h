@@ -3,6 +3,7 @@
 
 #include "NetworkMonitor.h"
 #include "ThunderboltPower.h"
+#include "common/DirectCable.h"
 #include <QTimer>
 #include <memory>
 
@@ -16,6 +17,8 @@ public:
   {
     QString address;
     quint16 port = 0;
+    QString directAddress;
+    int directIndex = 0;
     bool operator==(const Endpoint &) const = default;
   };
 
@@ -45,16 +48,26 @@ Q_SIGNALS:
   void endpointChanged();
   void statusChanged();
 
+protected:
+  virtual DirectCable directCable() const
+  {
+    return DirectCable::find();
+  }
+  virtual bool hasRoute(int index, const QString &peer) const;
+  void refresh();
+
 private:
   class Discovery;
-  void refresh();
-  void failed(int error);
+  void selectEndpoint();
+  void failed(Discovery *source, int error);
   void update(Endpoint endpoint, const QString &status, const QString &peer = {});
 
   NetworkMonitor m_monitor;
   ThunderboltPower m_power;
   QTimer m_retry;
   std::unique_ptr<Discovery> m_discovery;
+  std::unique_ptr<Discovery> m_direct;
+  QString m_waitStatus;
   bool m_server = false;
   bool m_active = false;
   Endpoint m_endpoint;

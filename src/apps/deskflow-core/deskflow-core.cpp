@@ -23,6 +23,7 @@
 
 #ifdef Q_OS_MACOS
 #include "common/Settings.h"
+#include "common/DirectCable.h"
 #include <QHostAddress>
 #endif
 #include <QApplication>
@@ -124,9 +125,22 @@ int main(int argc, char **argv)
   if (Settings::personalBuild() && qEnvironmentVariableIsSet("DESKFLOW_TB_ADDRESS")) {
     const QHostAddress address(qEnvironmentVariable("DESKFLOW_TB_ADDRESS"));
     const auto port = qEnvironmentVariable("DESKFLOW_TB_PORT").toUShort();
-    if (address.protocol() != QAbstractSocket::IPv6Protocol || !address.isLinkLocal() ||
-        address.scopeId() != "bridge0" || !port)
+    const auto local = qEnvironmentVariable("DESKFLOW_TB_LOCAL4");
+    const int index = qEnvironmentVariableIntValue("DESKFLOW_TB_INDEX4");
+    qunsetenv("DESKFLOW_TB_LOCAL4");
+    qunsetenv("DESKFLOW_TB_INDEX4");
+    const bool ipv6 = address.protocol() == QAbstractSocket::IPv6Protocol && address.isLinkLocal() && address.scopeId() == "bridge0";
+    const bool ipv4 = deskflow::DirectCable::validAddress(address);
+    if (!port || (!ipv6 && !ipv4))
       return s_exitFailed;
+    if (ipv4 || (parser.serverMode() && !local.isEmpty())) {
+      const auto cable = deskflow::DirectCable::find();
+      const bool current = index > 0 && cable.index == index && cable.address == local;
+      if (ipv4 && (!current || parser.serverMode() != (address.toString() == local)))
+        return s_exitFailed;
+      if (current)
+        arch.setDirectInterface(index, ipv6 ? local.toStdString() : std::string());
+    }
     Settings::useThunderboltEndpoint(parser.serverMode(), address.toString(), port);
     qunsetenv("DESKFLOW_TB_ADDRESS");
     qunsetenv("DESKFLOW_TB_PORT");

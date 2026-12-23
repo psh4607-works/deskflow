@@ -665,12 +665,14 @@ void MainWindow::updateLinkStatus()
   QString text = link.active() ? link.status() : tr("Discovers paired Macs over Thunderbolt");
   if (automatic && link.active() && !endpoint.address.isEmpty()) {
     const auto state = m_coreProcess.connectionState();
+    const bool direct = QHostAddress(endpoint.address).protocol() == QAbstractSocket::IPv4Protocol;
     if (state == ConnectionState::Connected)
-      text = tr("Connected via Thunderbolt");
+      text = m_coreProcess.mode() == CoreMode::Server ? tr("Cable connected") :
+             direct ? tr("Connected via direct IPv4") : tr("Connected via Thunderbolt");
     else if (state == ConnectionState::Listening)
       text = tr("Waiting for a client…");
     else
-      text = tr("Connecting via Thunderbolt…");
+      text = direct ? tr("Connecting via direct IPv4…") : tr("Connecting via Thunderbolt…");
     if (!link.peer().isEmpty())
       text = QStringLiteral("%1 · %2").arg(link.peer().left(32), text);
   }
@@ -1354,7 +1356,7 @@ void MainWindow::serverClientsChanged(const QStringList &clients)
     return;
   m_statusBar->setServerClients(clients);
   if (Settings::thunderboltAuto() && !clients.isEmpty())
-    ui->linkStatus->setText(tr("%1 · Connected via Thunderbolt").arg(clients.join(", ").left(32)));
+    ui->linkStatus->setText(tr("%1 · Cable connected").arg(clients.join(", ").left(32)));
 }
 
 void MainWindow::daemonIpcClientConnectionFailed()

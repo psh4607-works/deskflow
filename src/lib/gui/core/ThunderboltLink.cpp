@@ -6,11 +6,16 @@
 #include <QUuid>
 #include <QtEndian>
 #include <SystemConfiguration/SystemConfiguration.h>
+#include <algorithm>
 #include <dns_sd.h>
 #include <functional>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <unistd.h>
 
 namespace deskflow::gui {
 namespace {
+
 constexpr auto serviceType = "_deskflow-tb._tcp";
 constexpr auto bridge = "bridge0";
 
@@ -61,12 +66,13 @@ public:
   Discovery(ThunderboltLink &owner, int index, const QString &local)
       : link(owner),
         interfaceIndex(index),
-        address(local)
+        address(local),
+        direct(DirectCable::validAddress(QHostAddress(local)))
   {
     if (link.m_server) {
       const auto port = Settings::value(Settings::Core::Port).toUInt();
       if (!port || port > 65535) {
-        link.update({}, ThunderboltLink::tr("Invalid server port"));
+        publish({}, ThunderboltLink::tr("Invalid server port"));
         return;
       }
       // A fresh instance name makes address changes visible even with a cached SRV record.
@@ -75,7 +81,7 @@ public:
       const auto name = Settings::value(Settings::Core::ComputerName).toString().toUtf8().left(240);
       TXTRecordRef txt;
       TXTRecordCreate(&txt, 0, nullptr);
-      auto error = TXTRecordSetValue(&txt, "ip6", ip.size(), ip.constData());
+      auto error = TXTRecordSetValue(&txt, direct ? "ip4" : "ip6", ip.size(), ip.constData());
       if (!error)
         error = TXTRecordSetValue(&txt, "name", name.size(), name.constData());
       if (!error)
@@ -87,7 +93,7 @@ public:
       serverPort = quint16(port);
       operation.watch(error, failure());
     } else {
-      link.update({}, ThunderboltLink::tr("Looking for a Thunderbolt server…"));
+      publish({}, ThunderboltLink::tr("Looking for a Thunderbolt server…"));
       operation.watch(DNSServiceBrowse(&operation.ref, 0, index, serviceType, "local.", browse, this), failure());
     }
   }
@@ -95,8 +101,23 @@ public:
   ThunderboltLink &link;
   const uint32_t interfaceIndex;
   const QString address;
+  const bool direct;
+  Endpoint target;
+  QString status;
+  QString peer;
+  bool ambiguous = false;
+  bool unavailable = false;
 
 private:
+  void publish(Endpoint endpoint, const QString &text, const QString &name = {})
+  {
+    target = endpoint;
+    status = text;
+    peer = name;
+    if (link.m_discovery.get() == this || link.m_direct.get() == this)
+      link.selectEndpoint();
+  }
+
   Operation operation;
   std::unique_ptr<Operation> resolver;
   QSet<QByteArray> instances;
@@ -105,7 +126,7 @@ private:
   std::function<void(int)> failure()
   {
     // Never deallocate DNSServiceRef inside its callback.
-    return [this](int error) { QTimer::singleShot(0, this, [this, error] { link.failed(error); }); };
+    return [this](int error) { QTimer::singleShot(0, this, [this, error] { link.failed(this, error); }); };
   }
 
   static void registered(
@@ -115,7 +136,7 @@ private:
     auto &self = *static_cast<Discovery *>(context);
     if (error)
       return self.failure()(error);
-    self.link.update({self.address, self.serverPort}, ThunderboltLink::tr("Thunderbolt server ready"));
+    self.publish({self.address, self.serverPort}, ThunderboltLink::tr("Thunderbolt server ready"));
   }
 
   static void browse(
@@ -135,8 +156,9 @@ private:
     if (flags & kDNSServiceFlagsMoreComing)
       return;
     self.resolver.reset();
+    self.ambiguous = self.instances.size() > 1;
     if (self.instances.size() != 1) {
-      self.link.update(
+      self.publish(
           {}, self.instances.isEmpty() ? ThunderboltLink::tr("Looking for a Thunderbolt server…")
                                        : ThunderboltLink::tr("Multiple servers found. Select Manual to choose one.")
       );
@@ -168,12 +190,17 @@ private:
       return value ? QString::fromUtf8(value, size) : QString();
     };
     // Discovery supplies routing only. The existing TLS fingerprint flow authenticates the peer.
-    const auto remote = scopedAddress(QHostAddress(field("ip6")));
+    const QHostAddress ip(field(self.direct ? "ip4" : "ip6"));
+    const auto remote = self.direct ? (DirectCable::validAddress(ip) ? ip.toString() : QString()) : scopedAddress(ip);
     if (remote.isEmpty() || remote == self.address || !port) {
-      self.link.update({}, ThunderboltLink::tr("Invalid Thunderbolt server address"));
+      self.publish({}, ThunderboltLink::tr("Invalid Thunderbolt server address"));
       return;
     }
-    self.link.update(
+    if (!self.direct && !self.link.hasRoute(index, remote)) {
+      self.publish({}, ThunderboltLink::tr("Waiting for Thunderbolt IPv6 route…"));
+      return;
+    }
+    self.publish(
         {remote, qFromBigEndian(port)}, ThunderboltLink::tr("Thunderbolt server found"), field("name").simplified()
     );
   }
@@ -201,6 +228,7 @@ void ThunderboltLink::stop()
   m_power.setCableConnected(false);
   m_retry.stop();
   m_monitor.stopMonitoring();
+  m_direct.reset();
   m_discovery.reset();
   update({}, {});
 }
@@ -208,6 +236,8 @@ void ThunderboltLink::stop()
 void ThunderboltLink::update(Endpoint endpoint, const QString &status, const QString &peer)
 {
   const bool changed = endpoint != m_endpoint;
+  if (!changed && status == m_status && peer == m_peer)
+    return;
   m_endpoint = endpoint;
   m_status = status;
   m_peer = peer;
@@ -216,12 +246,62 @@ void ThunderboltLink::update(Endpoint endpoint, const QString &status, const QSt
     Q_EMIT endpointChanged();
 }
 
-void ThunderboltLink::failed(int error)
+void ThunderboltLink::failed(Discovery *source, int error)
 {
-  m_discovery.reset();
-  update({}, ThunderboltLink::tr("Bonjour unavailable (%1). Check Local Network access.").arg(error));
+  qWarning("Thunderbolt Bonjour error on interface %u: %d", source->interfaceIndex, error);
+  source->unavailable = true;
+  source->target = {};
+  source->status = tr("Bonjour unavailable (%1). Check Local Network access.").arg(error);
+  selectEndpoint();
   if (error != kDNSServiceErr_PolicyDenied)
     m_retry.start(5000);
+}
+
+void ThunderboltLink::selectEndpoint()
+{
+  auto *primary = m_discovery.get();
+  auto *usb = m_direct.get();
+  const bool differentPeers =
+      primary && usb && !primary->peer.isEmpty() && !usb->peer.isEmpty() && primary->peer != usb->peer;
+  if (differentPeers || (primary && primary->ambiguous) || (usb && usb->ambiguous)) {
+    update({}, tr("Multiple servers found. Select Manual to choose one."));
+    return;
+  }
+  const bool registering = m_server && primary && primary->status.isEmpty();
+  auto *selected = primary && (!primary->target.address.isEmpty() || registering) ? primary : usb;
+  if (!selected || selected->target.address.isEmpty()) {
+    const auto *waiting = primary ? primary : usb;
+    update({}, registering ? tr("Starting Bonjour…") : waiting ? waiting->status : m_waitStatus);
+    return;
+  }
+  auto endpoint = selected->target;
+  if (usb && (m_server || selected == usb)) {
+    endpoint.directAddress = usb->address;
+    endpoint.directIndex = usb->interfaceIndex;
+  }
+  update(endpoint, selected->status, selected->peer);
+}
+
+bool ThunderboltLink::hasRoute(int index, const QString &peer) const
+{
+  // Before discovery (and on the listening side), check the bridge's link-local prefix.
+  // UDP connect asks the kernel to select a route without transmitting a datagram.
+  const auto ip = QHostAddress(peer.isEmpty() ? QStringLiteral("fe80::1") : peer).toIPv6Address();
+  sockaddr_in6 destination{};
+  destination.sin6_len = sizeof(destination);
+  destination.sin6_family = AF_INET6;
+  destination.sin6_scope_id = index;
+  destination.sin6_port = htons(9);
+  std::copy_n(ip.c, sizeof(destination.sin6_addr), destination.sin6_addr.s6_addr);
+  const int fd = socket(AF_INET6, SOCK_DGRAM, 0);
+  if (fd < 0) {
+    qWarning("Unable to check Thunderbolt route (%d)", errno);
+    return true;
+  }
+  const int result = ::connect(fd, reinterpret_cast<const sockaddr *>(&destination), sizeof(destination));
+  const int error = errno;
+  ::close(fd);
+  return result == 0 || (error != EHOSTUNREACH && error != ENETUNREACH && error != EADDRNOTAVAIL && error != ENETDOWN);
 }
 
 void ThunderboltLink::refresh()
@@ -231,6 +311,7 @@ void ThunderboltLink::refresh()
   if (!Settings::value(Settings::Security::TlsEnabled).toBool() ||
       (m_server && !Settings::value(Settings::Security::CheckPeers).toBool())) {
     m_power.setCableConnected(false);
+    m_direct.reset();
     m_discovery.reset();
     update({}, ThunderboltLink::tr("Enable TLS and peer fingerprint checks in Settings"));
     return;
@@ -252,15 +333,22 @@ void ThunderboltLink::refresh()
         break;
     }
   }
-  if (m_discovery && m_discovery->interfaceIndex == uint32_t(interface.index()) && m_discovery->address == local)
-    return;
-  m_retry.stop();
-  m_discovery.reset();
-  update(
-      {},
-      local.isEmpty() ? ThunderboltLink::tr("Waiting for Thunderbolt cable…") : ThunderboltLink::tr("Starting Bonjour…")
-  );
-  if (!local.isEmpty())
-    m_discovery = std::make_unique<Discovery>(*this, interface.index(), local);
+  const auto usb = active ? directCable() : DirectCable{};
+  const auto peer = m_discovery && !m_server && m_discovery->address == local ? m_discovery->target.address : QString();
+  m_waitStatus = tr("Waiting for Thunderbolt cable…");
+  if (!local.isEmpty() && !hasRoute(interface.index(), peer)) {
+    local.clear();
+    m_waitStatus = tr("Waiting for Thunderbolt IPv6 route…");
+  }
+  const auto sync = [this](std::unique_ptr<Discovery> &slot, int index, const QString &address) {
+    if (slot && !slot->unavailable && slot->interfaceIndex == uint32_t(index) && slot->address == address)
+      return;
+    slot.reset();
+    if (!address.isEmpty())
+      slot = std::make_unique<Discovery>(*this, index, address);
+  };
+  sync(m_discovery, interface.index(), local);
+  sync(m_direct, usb.index, usb.address);
+  selectEndpoint();
 }
 } // namespace deskflow::gui

@@ -149,11 +149,23 @@ void ArchNetworkBSD::closeSocketForWrite(ArchSocket s)
   }
 }
 
+#ifdef __APPLE__
+void ArchNetworkBSD::scopeDirectSocket(ArchSocket socket, ArchNetAddress address) const
+{
+  if (m_directIndex && address->m_addr.ss_family == AF_INET &&
+      setsockopt(socket->m_fd, IPPROTO_IP, IP_BOUND_IF, &m_directIndex, sizeof(m_directIndex)) != 0)
+    throwError(errno);
+}
+#endif
+
 void ArchNetworkBSD::bindSocket(ArchSocket s, ArchNetAddress addr)
 {
   assert(s != nullptr);
   assert(addr != nullptr);
 
+#ifdef __APPLE__
+  scopeDirectSocket(s, addr);
+#endif
   if (bind(s->m_fd, TYPED_ADDR(struct sockaddr, addr), addr->m_len) == -1) {
     throwError(errno);
   }
@@ -229,6 +241,9 @@ bool ArchNetworkBSD::connectSocket(ArchSocket s, ArchNetAddress addr)
   assert(s != nullptr);
   assert(addr != nullptr);
 
+#ifdef __APPLE__
+  scopeDirectSocket(s, addr);
+#endif
   if (connect(s->m_fd, TYPED_ADDR(struct sockaddr, addr), addr->m_len) == -1) {
     if (errno == EISCONN) {
       return true;

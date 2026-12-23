@@ -199,6 +199,10 @@ void ServerApp::stopServer()
   using enum ServerState;
   if (m_serverState == Started) {
     closeServer(m_server);
+#ifdef Q_OS_MACOS
+    closeClientListener(m_directListener);
+    m_directListener = nullptr;
+#endif
     closeClientListener(m_listener);
     m_server = nullptr;
     m_listener = nullptr;
@@ -373,6 +377,19 @@ bool ServerApp::startServer()
     listener->setServer(m_server);
     m_server->setListener(listener);
     m_listener = listener;
+#ifdef Q_OS_MACOS
+    // A VPN on the other Mac can remove IPv6 without any local network change.
+    if (!ARCH->secondaryAddress().empty()) {
+      try {
+        NetworkAddress direct(ARCH->secondaryAddress(), m_config->getDeskflowAddress().getPort());
+        direct.resolve();
+        m_directListener = openClientListener(direct);
+        m_directListener->setServer(m_server);
+      } catch (const BaseException &e) {
+        LOG_WARN("cannot listen on direct IPv4 cable: %s", e.what());
+      }
+    }
+#endif
     LOG_DEBUG("started server, waiting for clients");
     ipcSendConnectionState(deskflow::core::ConnectionState::Listening);
     m_serverState = Started;

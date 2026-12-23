@@ -14,6 +14,7 @@
 #ifdef Q_OS_MACOS
 #include "gui/dialogs/ThunderboltPowerDialog.h"
 #include <QCheckBox>
+#include <QSocketNotifier>
 #endif
 #include <QLabel>
 #include <QSignalSpy>
@@ -68,6 +69,8 @@ void NetworkMonitorTests::automaticDiscovery()
   status.setStatus(deskflow::core::ConnectionState::Connected, deskflow::core::ProcessState::Started, false);
   for (const auto *label : status.findChildren<QLabel *>())
     QVERIFY(!label->text().contains("manual.local"));
+  for (const auto *label : status.findChildren<QLabel *>())
+    QVERIFY(!label->text().contains("via Thunderbolt"));
   Settings::setValue(Settings::Security::TlsEnabled, false);
   ServerConfig config;
   CoreProcess core(config);
@@ -87,6 +90,118 @@ void NetworkMonitorTests::automaticDiscovery()
   core.start();
   QVERIFY(core.link().status().contains("TLS"));
   core.stop();
+}
+
+void NetworkMonitorTests::routeRecovery()
+{
+  QTemporaryDir dir;
+  QVERIFY(dir.isValid());
+  Settings::setSettingsFile(dir.filePath("route.conf"));
+  Settings::setStateFile(dir.filePath("route.state"));
+  Settings::setValue(Settings::Mac::ThunderboltAuto, true);
+  Settings::setValue(Settings::Mac::WakeOnCable, false);
+  Settings::setValue(Settings::Mac::PreventIdleSleep, false);
+  Settings::setValue(Settings::Security::TlsEnabled, true);
+  Settings::setValue(Settings::Security::CheckPeers, true);
+  // An invalid port exercises server discovery without advertising a test service.
+  Settings::setValue(Settings::Core::Port, 65536);
+  class TestLink : public ThunderboltLink
+  {
+  public:
+    deskflow::DirectCable directCable() const override
+    {
+      return {};
+    }
+    bool reachable = false;
+    using ThunderboltLink::refresh;
+    bool hasRoute(int, const QString &) const override
+    {
+      return reachable;
+    }
+  };
+  for (bool server : {true, false}) {
+    TestLink link;
+    link.start(server);
+    if (link.status().contains("Waiting for Thunderbolt cable"))
+      QSKIP("Requires an active Thunderbolt bridge");
+    QVERIFY2(link.status().contains("route"), qPrintable(link.status()));
+    QVERIFY(link.endpoint().address.isEmpty());
+    link.reachable = true;
+    link.refresh();
+    QVERIFY(link.status().contains(server ? "Invalid server port" : "Looking for"));
+    QSignalSpy changes(&link, &ThunderboltLink::statusChanged);
+    link.refresh();
+    QCOMPARE(changes.count(), 0);
+    link.reachable = false;
+    link.refresh();
+    QVERIFY(link.status().contains("route"));
+    link.stop();
+    link.reachable = true;
+    link.refresh();
+    QVERIFY(link.status().isEmpty());
+  }
+}
+
+void NetworkMonitorTests::directFallback()
+{
+  if (!qEnvironmentVariableIsSet("DESKFLOW_TEST_DIRECT"))
+    QSKIP("Requires an active USB NCM cable");
+  QTemporaryDir dir;
+  QVERIFY(dir.isValid());
+  Settings::setSettingsFile(dir.filePath("direct.conf"));
+  Settings::setStateFile(dir.filePath("direct.state"));
+  Settings::setValue(Settings::Mac::ThunderboltAuto, true);
+  Settings::setValue(Settings::Mac::WakeOnCable, false);
+  Settings::setValue(Settings::Mac::PreventIdleSleep, false);
+  Settings::setValue(Settings::Security::TlsEnabled, true);
+  Settings::setValue(Settings::Security::CheckPeers, true);
+  Settings::setValue(Settings::Core::Port, 24983);
+  class TestLink : public ThunderboltLink
+  {
+  public:
+    using ThunderboltLink::refresh;
+    bool reachable = false;
+    bool hasRoute(int, const QString &) const override
+    {
+      return reachable;
+    }
+  };
+  TestLink link;
+  link.start(true);
+  QTRY_VERIFY_WITH_TIMEOUT(link.endpoint().address.startsWith("169.254."), 5000);
+  const auto ipv4 = link.endpoint().address;
+  link.reachable = true;
+  link.refresh();
+  QTRY_VERIFY_WITH_TIMEOUT(link.endpoint().address.endsWith("%bridge0"), 5000);
+  QCOMPARE(link.endpoint().directAddress, ipv4);
+  QVERIFY(link.endpoint().directIndex > 0);
+  link.reachable = false;
+  link.refresh();
+  QTRY_COMPARE_WITH_TIMEOUT(link.endpoint().address, ipv4, 5000);
+  link.stop();
+  QVERIFY(link.endpoint().address.isEmpty());
+}
+
+void NetworkMonitorTests::routeSubscription()
+{
+  if (!Settings::personalBuild())
+    QSKIP("Personal macOS build only");
+  QTemporaryDir dir;
+  QVERIFY(dir.isValid());
+  Settings::setSettingsFile(dir.filePath("monitor.conf"));
+  Settings::setStateFile(dir.filePath("monitor.state"));
+  Settings::setValue(Settings::Mac::ThunderboltAuto, true);
+  NetworkMonitor monitor;
+  bool subscribedAtFirstCheck = false;
+  connect(&monitor, &NetworkMonitor::networkChanged, this, [&] {
+    subscribedAtFirstCheck = monitor.findChild<QSocketNotifier *>() != nullptr;
+  });
+  monitor.startMonitoring();
+  QVERIFY(subscribedAtFirstCheck);
+  auto *watch = monitor.findChild<QSocketNotifier *>();
+  QVERIFY(watch && watch->isEnabled());
+  monitor.stopMonitoring();
+  QVERIFY(!monitor.findChild<QSocketNotifier *>());
 }
 
 void NetworkMonitorTests::scopedDiscovery()

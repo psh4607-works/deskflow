@@ -16,6 +16,9 @@ private Q_SLOTS:
   void testScopedAddress();
   void automaticDiscovery();
   void scopedDiscovery();
+  void routeRecovery();
+  void directFallback();
+  void routeSubscription();
   void powerDialog();
   void idleSleepOnBridge();
   void bridgeIntegration();

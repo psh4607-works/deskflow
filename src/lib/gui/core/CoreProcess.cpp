@@ -463,6 +463,8 @@ void CoreProcess::start(std::optional<ProcessMode> processModeOption)
       auto env = QProcessEnvironment::systemEnvironment();
       env.insert("DESKFLOW_TB_ADDRESS", m_runningEndpoint.address);
       env.insert("DESKFLOW_TB_PORT", QString::number(m_runningEndpoint.port));
+      env.insert("DESKFLOW_TB_LOCAL4", m_runningEndpoint.directAddress);
+      env.insert("DESKFLOW_TB_INDEX4", QString::number(m_runningEndpoint.directIndex));
       m_process->setProcessEnvironment(env);
     }
 #endif

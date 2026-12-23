@@ -511,6 +511,18 @@ Do you want to connect to the server?
         <translation>Thunderbolt로 페어링한 Mac을 찾습니다.</translation>
     </message>
     <message>
+        <source>Connected via direct IPv4</source>
+        <translation>직결 IPv4로 연결됨</translation>
+    </message>
+    <message>
+        <source>Connecting via direct IPv4…</source>
+        <translation>직결 IPv4로 연결 중…</translation>
+    </message>
+    <message>
+        <source>Cable connected</source>
+        <translation>케이블로 연결됨</translation>
+    </message>
+    <message>
         <source>Connected via Thunderbolt</source>
         <translation>Thunderbolt 연결됨</translation>
     </message>
@@ -523,8 +535,8 @@ Do you want to connect to the server?
         <translation>Thunderbolt 연결 중…</translation>
     </message>
     <message>
-        <source>%1 · Connected via Thunderbolt</source>
-        <translation>%1 · Thunderbolt 연결됨</translation>
+        <source>%1 · Cable connected</source>
+        <translation>%1 · 케이블로 연결됨</translation>
     </message>
     <message>
         <source>This computer&apos;s name:</source>
@@ -1374,8 +1386,8 @@ Enabling this setting will disable the server config GUI.</source>
         <translation>Thunderbolt 자동 연결 대기 중</translation>
     </message>
     <message>
-        <source>Connected via Thunderbolt</source>
-        <translation>Thunderbolt 연결됨</translation>
+        <source>Cable connected</source>
+        <translation>케이블로 연결됨</translation>
     </message>
     <message>
         <source>%1 is not running</source>
@@ -1522,6 +1534,10 @@ Enabling this setting will disable the server config GUI.</source>
     <message>
         <source>Enable TLS and peer fingerprint checks in Settings</source>
         <translation>설정에서 TLS와 인증서 지문 확인을 켜세요.</translation>
+    </message>
+    <message>
+        <source>Waiting for Thunderbolt IPv6 route…</source>
+        <translation>Thunderbolt IPv6 경로 복구 대기 중…</translation>
     </message>
     <message>
         <source>Waiting for Thunderbolt cable…</source>

@@ -109,7 +109,7 @@ void StatusBar::setStatus(ConnectionState connectionState, ProcessState processS
           m_connectionInterval = -1;
           if (!isServer) {
             if (Settings::thunderboltAuto())
-              m_lblStatus->setText(tr("Connected via Thunderbolt"));
+              m_lblStatus->setText(tr("Cable connected"));
             else
               m_lblStatus->setText(tr("%1 is connected as client of %2")
                                        .arg(kAppName, Settings::value(Settings::Client::RemoteHost).toString()));

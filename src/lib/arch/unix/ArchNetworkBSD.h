@@ -70,6 +70,15 @@ public:
 
   void init() override;
 
+#ifdef __APPLE__
+  void setDirectInterface(unsigned int index, const std::string &secondaryAddress)
+  {
+    m_directIndex = index;
+    m_secondaryAddress = secondaryAddress;
+  }
+  const std::string &secondaryAddress() const { return m_secondaryAddress; }
+#endif
+
   // IArchNetwork overrides
   ArchSocket newSocket(AddressFamily, SocketType) override;
   ArchSocket copySocket(ArchSocket s) override;
@@ -101,6 +110,11 @@ public:
   bool isEqualAddr(ArchNetAddress, ArchNetAddress) override;
 
 private:
+#ifdef __APPLE__
+  void scopeDirectSocket(ArchSocket socket, ArchNetAddress address) const;
+  unsigned int m_directIndex = 0;
+  std::string m_secondaryAddress;
+#endif
   const int *getUnblockPipe();
   const int *getUnblockPipeForThread(ArchThread);
   void setBlockingOnSocket(int fd, bool blocking) const;

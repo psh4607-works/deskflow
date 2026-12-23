@@ -42,16 +42,17 @@ void NetworkMonitor::startMonitoring(int intervalMs)
     return;
   }
 
-  updateNetworkState();
-
   m_isMonitoring = true;
 #ifdef Q_OS_MACOS
   if (Settings::thunderboltAuto() || Settings::value(Settings::Mac::DirectLink).toBool()) {
+    // Subscribe before the initial snapshot so a concurrent route restoration isn't missed.
     watchNetwork();
+    updateNetworkState();
     return;
   }
 #endif
   m_checkTimer->start(intervalMs);
+  updateNetworkState();
 }
 
 void NetworkMonitor::stopMonitoring()

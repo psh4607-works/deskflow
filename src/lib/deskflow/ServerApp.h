@@ -112,6 +112,9 @@ private:
   deskflow::Computer *m_serverComputer = nullptr;
   PrimaryClient *m_primaryClient = nullptr;
   ClientListener *m_listener = nullptr;
+#ifdef Q_OS_MACOS
+  ClientListener *m_directListener = nullptr;
+#endif
   EventQueueTimer *m_timer = nullptr;
   NetworkAddress *m_deskflowAddress = nullptr;
   std::string m_name;
