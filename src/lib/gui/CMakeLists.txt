@@ -11,6 +11,8 @@ if(APPLE)
     OSXHelpers.h
     OSXHelpers.mm
     core/OSXNetworkMonitor.mm
+    core/ThunderboltLink.cpp
+    core/ThunderboltLink.h
   )
 endif()
 

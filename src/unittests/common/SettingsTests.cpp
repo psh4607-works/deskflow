@@ -111,4 +111,24 @@ void SettingsTests::checkClearState()
   QVERIFY(!Settings::value(Settings::Gui::WindowGeometry).toRect().isValid());
 }
 
+void SettingsTests::connectionMode()
+{
+  const auto key = QStringLiteral("mac/thunderboltAuto");
+  QVERIFY(Settings::validKeys().contains(key));
+  QCOMPARE(Settings::defaultValue(key).toBool(), QString(kInstanceId).endsWith("-personal"));
+  Settings::setValue(key, false);
+  QVERIFY(!Settings::value(key).toBool());
+  Settings::setValue(key);
+  Settings::setValue(Settings::Client::RemoteHost, "manual.local");
+  Settings::useThunderboltEndpoint(false, "fe80::2%bridge0", 24801);
+  QCOMPARE(Settings::value(Settings::Client::RemoteHost).toString(), "fe80::2%bridge0");
+  QCOMPARE(Settings::value(Settings::Core::Port).toInt(), 24801);
+  QVERIFY(Settings::value(Settings::Security::CheckPeers).toBool());
+  QCOMPARE(
+      QSettings(m_settingsFile, QSettings::IniFormat).value(Settings::Client::RemoteHost).toString(), "manual.local"
+  );
+  Settings::useThunderboltEndpoint(true, "fe80::3%bridge0", 24802);
+  QCOMPARE(Settings::value(Settings::Core::Interface).toString(), "fe80::3%bridge0");
+}
+
 QTEST_MAIN(SettingsTests)

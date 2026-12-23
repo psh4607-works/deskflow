@@ -14,5 +14,8 @@ private Q_SLOTS:
   void testVirtualInterface();
 #ifdef Q_OS_MACOS
   void testScopedAddress();
+  void automaticDiscovery();
+  void scopedDiscovery();
+  void bridgeIntegration();
 #endif
 };

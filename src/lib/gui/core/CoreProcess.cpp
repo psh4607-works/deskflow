@@ -103,6 +103,27 @@ CoreProcess::CoreProcess(const ServerConfig &serverConfig)
     : m_serverConfig(serverConfig),
       m_daemonIpcClient{new ipc::DaemonIpcClient(this)}
 {
+#ifdef Q_OS_MACOS
+  connect(
+      &m_link, &ThunderboltLink::endpointChanged, this,
+      [this] {
+        if (!m_link.active() || m_processState == ProcessState::Stopping)
+          return;
+        const auto target = m_link.endpoint();
+        if (isStarted() && target == m_runningEndpoint)
+          return;
+        m_retryTimer.stop();
+        m_failedStarts = 0;
+        if (isStarted()) {
+          setProcessState(ProcessState::Stopping);
+          stopForegroundProcess();
+        } else if (!target.address.isEmpty()) {
+          start();
+        }
+      },
+      Qt::QueuedConnection
+  );
+#endif
   m_appPath = QStringLiteral("%1/%2").arg(QCoreApplication::applicationDirPath(), kCoreBinName);
   if (!QFile::exists(m_appPath)) {
     qCritical("core server binary does not exist");
@@ -179,6 +200,22 @@ void CoreProcess::onProcessFinished(int exitCode, QProcess::ExitStatus)
     m_retryTimer.stop();
   }
 
+#ifdef Q_OS_MACOS
+  if (m_link.active()) {
+    const bool switching = m_processState == Stopping;
+    if (!switching && (exitCode == s_exitDuplicate || ++m_failedStarts > 3)) {
+      qWarning("Thunderbolt core stopped repeatedly or another instance is running");
+      setProcessState(Stopped);
+      return;
+    }
+    setProcessState(RetryPending);
+    if (!m_link.endpoint().address.isEmpty()) {
+      m_retryTimer.setSingleShot(true);
+      m_retryTimer.start(switching ? 0 : kRetryDelay * m_failedStarts);
+    }
+    return;
+  }
+#endif
   if (exitCode != s_exitSuccess) {
     setProcessState(Stopped);
     if (exitCode == s_exitDuplicate) {
@@ -386,6 +423,21 @@ void CoreProcess::start(std::optional<ProcessMode> processModeOption)
     return;
   }
 
+#ifdef Q_OS_MACOS
+  if (Settings::thunderboltAuto()) {
+    if (m_processState == ProcessState::Stopping)
+      return;
+    if (!m_link.active()) {
+      m_failedStarts = 0;
+      setProcessState(ProcessState::RetryPending);
+      m_link.start(m_mode == Settings::CoreMode::Server);
+    }
+    m_runningEndpoint = m_link.endpoint();
+    if (m_runningEndpoint.address.isEmpty())
+      return;
+  }
+#endif
+
   QMutexLocker locker(&m_processMutex);
 
   const auto currentMode = Settings::value(Settings::Core::ProcessMode).value<ProcessMode>();
@@ -403,7 +455,17 @@ void CoreProcess::start(std::optional<ProcessMode> processModeOption)
   setConnectionState(ConnectionState::Connecting);
 
   if (processMode == ProcessMode::Desktop) {
+    if (m_process && m_process->state() == QProcess::NotRunning)
+      m_process->deleteLater();
     m_process = new QProcess(this);
+#ifdef Q_OS_MACOS
+    if (m_link.active()) {
+      auto env = QProcessEnvironment::systemEnvironment();
+      env.insert("DESKFLOW_TB_ADDRESS", m_runningEndpoint.address);
+      env.insert("DESKFLOW_TB_PORT", QString::number(m_runningEndpoint.port));
+      m_process->setProcessEnvironment(env);
+    }
+#endif
     connect(m_process, &QProcess::finished, this, &CoreProcess::onProcessFinished, Qt::UniqueConnection);
     connect(
         m_process, &QProcess::readyReadStandardOutput, this, &CoreProcess::onProcessReadyReadStandardOutput,
@@ -505,6 +567,16 @@ void CoreProcess::stop(std::optional<ProcessMode> processModeOption)
   const auto currentMode = Settings::value(Settings::Core::ProcessMode).value<ProcessMode>();
   const auto processMode = processModeOption.value_or(currentMode);
 
+#ifdef Q_OS_MACOS
+  if (m_link.active()) {
+    m_link.stop();
+    m_retryTimer.stop();
+    if (m_processState == ProcessState::RetryPending)
+      setProcessState(ProcessState::Stopped);
+    if (m_processState == ProcessState::Stopping || m_processState == ProcessState::Stopped)
+      return;
+  }
+#endif
   qInfo("stopping core process (%s mode)", qPrintable(processModeToString(processMode)));
 
   if (m_coreIpcClient && processMode != ProcessMode::Desktop) {
@@ -576,7 +648,7 @@ void CoreProcess::cleanup()
   qInfo("cleaning up core process");
 
   const auto isDesktop = Settings::value(Settings::Core::ProcessMode).value<ProcessMode>() == ProcessMode::Desktop;
-  const auto isRunning = m_processState == ProcessState::Started;
+  const auto isRunning = requested();
   if (isDesktop && isRunning) {
     stop();
   }
@@ -606,6 +678,10 @@ void CoreProcess::setConnectionState(ConnectionState state)
     return;
   }
 
+#ifdef Q_OS_MACOS
+  if (state == ConnectionState::Connected || state == ConnectionState::Listening)
+    m_failedStarts = 0;
+#endif
   m_connectionState = state;
   Q_EMIT connectionStateChanged(state);
 }
@@ -620,6 +696,10 @@ void CoreProcess::setProcessState(ProcessState state)
       "core process state changed: %s -> %s", //
       qPrintable(processStateToString(m_processState)), qPrintable(processStateToString(state))
   );
+#ifdef Q_OS_MACOS
+  if (state == ProcessState::Stopped && m_link.active())
+    m_link.stop();
+#endif
   m_processState = state;
   Q_EMIT processStateChanged(state);
 }

@@ -72,7 +72,8 @@ void StatusBar::setStatus(ConnectionState connectionState, ProcessState processS
 
     case RetryPending:
       m_connectionInterval = -1;
-      m_lblStatus->setText(tr("%1 will retry in a moment...").arg(kAppName));
+      m_lblStatus->setText(Settings::thunderboltAuto() ? tr("Thunderbolt automatic connection pending")
+                                                       : tr("%1 will retry in a moment...").arg(kAppName));
       break;
 
     case Stopping:
@@ -107,8 +108,11 @@ void StatusBar::setStatus(ConnectionState connectionState, ProcessState processS
           setSecurityIconVisible(true);
           m_connectionInterval = -1;
           if (!isServer) {
-            m_lblStatus->setText(tr("%1 is connected as client of %2")
-                                     .arg(kAppName, Settings::value(Settings::Client::RemoteHost).toString()));
+            if (Settings::thunderboltAuto())
+              m_lblStatus->setText(tr("Connected via Thunderbolt"));
+            else
+              m_lblStatus->setText(tr("%1 is connected as client of %2")
+                                       .arg(kAppName, Settings::value(Settings::Client::RemoteHost).toString()));
           }
           break;
         }

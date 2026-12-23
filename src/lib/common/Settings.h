@@ -41,6 +41,7 @@ public:
     inline static const auto AvoidDock = QStringLiteral("mac/avoidDock");
     inline static const auto BlockClipboardSend = QStringLiteral("mac/blockClipboardSend");
     inline static const auto BlockClipboardReceive = QStringLiteral("mac/blockClipboardReceive");
+    inline static const auto ThunderboltAuto = QStringLiteral("mac/thunderboltAuto");
     inline static const auto DirectLink = QStringLiteral("mac/directLink");
   };
 
@@ -216,6 +217,9 @@ public:
   static QString tlsDir();
   static QString tlsTrustedServersDb();
   static QString tlsTrustedClientsDb();
+  static bool personalBuild();
+  static bool thunderboltAuto();
+  static void useThunderboltEndpoint(bool server, const QString &address, quint16 port);
   static QString logLevelText();
   static QSettingsProxy &proxy();
   static NetworkProtocol networkProtocol();
@@ -233,6 +237,7 @@ Q_SIGNALS:
   void serverSettingsChanged();
 
 private:
+  QVariantMap m_sessionOverrides;
   explicit Settings(QObject *parent = nullptr);
   Settings *operator=(Settings &other) = delete;
   Settings(const Settings &other) = delete;
@@ -292,6 +297,7 @@ private:
     , Mac::BlockClipboardSend
     , Mac::BlockClipboardReceive
     , Mac::DirectLink
+    , Mac::ThunderboltAuto
     , Client::InvertYScroll
     , Client::InvertXScroll
     , Client::LanguageSync

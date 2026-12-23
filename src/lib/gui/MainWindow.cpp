@@ -199,12 +199,14 @@ void MainWindow::restoreWindow()
   }
 
   if (!Settings::value(Settings::Gui::LogExpanded).toBool())
-    setFixedSize(size());
+    setFixedSize(size().expandedTo(minimumSizeHint()));
 }
 
 void MainWindow::setupControls()
 {
   secureSocket(false);
+  if (Settings::personalBuild())
+    ui->cbHostname->setMinimumWidth(fontMetrics().horizontalAdvance("fe80::1234:5678:abcd:abcd%bridge0") + 42);
 
   ui->btnConfigureServer->setIcon(QIcon::fromTheme(QStringLiteral("configure")));
   ui->btnConfigureClient->setIcon(QIcon::fromTheme(QStringLiteral("configure")));
@@ -291,6 +293,24 @@ void MainWindow::connectSlots()
 
   connect(ui->btnRestartCore, &QPushButton::clicked, this, &MainWindow::resetCore);
 
+  connect(ui->rbThunderbolt, &QRadioButton::toggled, this, [this](bool automatic) {
+    const bool active = m_coreProcess.requested();
+    Settings::setValue(Settings::Mac::ThunderboltAuto, automatic);
+    m_networkMonitor->stopMonitoring();
+    updateModeControls();
+    if (active) {
+      if (canRunCore())
+        m_coreProcess.restart();
+      else
+        stopCore();
+    }
+  });
+  connect(ui->manualPort, &QSpinBox::valueChanged, this, [](int port) {
+    Settings::setValue(Settings::Core::Port, port);
+  });
+#ifdef Q_OS_MACOS
+  connect(&m_coreProcess.link(), &ThunderboltLink::statusChanged, this, &MainWindow::updateLinkStatus);
+#endif
   connect(ui->cbHostname->lineEdit(), &QLineEdit::returnPressed, ui->btnToggleCore, &QPushButton::click);
   connect(ui->cbHostname, &QComboBox::editTextChanged, this, &MainWindow::remoteHostChanged);
 
@@ -317,7 +337,7 @@ void MainWindow::connectSlots()
   connect(m_networkMonitor, &NetworkMonitor::ipAddressesChanged, this, &MainWindow::updateIpLabel);
 #ifdef Q_OS_MACOS
   connect(m_networkMonitor, &NetworkMonitor::directLinkRestored, this, [this] {
-    if (m_coreProcess.mode() == CoreMode::Server && m_coreProcess.isStarted() &&
+    if (!Settings::thunderboltAuto() && m_coreProcess.mode() == CoreMode::Server && m_coreProcess.isStarted() &&
         m_coreProcess.connectionState() != ConnectionState::Connected)
       m_coreProcess.restart();
   });
@@ -423,13 +443,15 @@ void MainWindow::startCore()
   }
 
   // Invalid client settings
-  if (m_coreProcess.mode() == CoreMode::Client && Settings::value(Settings::Client::RemoteHost).toString().isEmpty()) {
+  if (!Settings::thunderboltAuto() && m_coreProcess.mode() == CoreMode::Client &&
+      Settings::value(Settings::Client::RemoteHost).toString().isEmpty()) {
     qDebug().noquote() << "skipping core start, undefined remotehost";
     return;
   }
 
   // Save current IP state when server starts
-  if (m_coreProcess.mode() == CoreMode::Server && Settings::value(Settings::Core::Interface).toString().isEmpty()) {
+  if (!Settings::thunderboltAuto() && m_coreProcess.mode() == CoreMode::Server &&
+      Settings::value(Settings::Core::Interface).toString().isEmpty()) {
     m_serverStartIPs = NetworkMonitor::validAddresses();
     m_serverStartSuggestedIP = m_serverStartIPs.isEmpty() ? "" : m_serverStartIPs.first();
   }
@@ -500,7 +522,7 @@ void MainWindow::openSettings()
 
     applyConfig();
 
-    if (m_coreProcess.isStarted()) {
+    if (m_coreProcess.requested()) {
       m_coreProcess.restart();
     }
   }
@@ -534,7 +556,7 @@ void MainWindow::coreModeToggled(bool checked)
 
   qDebug() << QStringLiteral("change mode to: %1").arg(QVariant::fromValue(mode).toString());
 
-  if (m_coreProcess.isStarted() && m_coreProcess.mode() != mode)
+  if (m_coreProcess.requested() && m_coreProcess.mode() != mode)
     m_coreProcess.stop();
   m_coreProcess.setMode(mode);
 
@@ -550,19 +572,28 @@ void MainWindow::updateModeControls()
   const bool isServer = mode == Settings::CoreMode::Server;
   const bool isClient = mode == Settings::CoreMode::Client;
 
+  const bool automatic = Settings::thunderboltAuto();
+  ui->connectionMethod->setVisible(Settings::personalBuild() && (isServer || isClient));
+  ui->cbHostname->setEnabled(!automatic);
+  ui->m_pLabelServerName->setEnabled(!automatic);
+  ui->manualPort->setVisible(Settings::personalBuild());
+  ui->portLabel->setVisible(Settings::personalBuild());
+  ui->manualPort->setEnabled(!automatic);
+  ui->portLabel->setEnabled(!automatic);
+  updateLinkStatus();
   ui->serverOptions->setVisible(isServer);
   ui->clientOptions->setVisible(isClient);
   ui->lblNoMode->setVisible(!isServer && !isClient);
   toggleCanRunCore(canRunCore());
 
   ui->lblIpAddresses->setVisible(
-      (isClient && !Settings::value(Settings::Core::Interface).toString().isEmpty()) || isServer
+      !automatic && ((isClient && !Settings::value(Settings::Core::Interface).toString().isEmpty()) || isServer)
   );
 
   if (ui->lblIpAddresses->isVisible())
     updateNetworkInfo();
 
-  if (isServer) {
+  if (isServer && !automatic) {
     m_networkMonitor->startMonitoring();
   } else {
     m_networkMonitor->stopMonitoring();
@@ -575,7 +606,7 @@ void MainWindow::updateModeControls()
 void MainWindow::updateModeControlLabels()
 {
   const bool isServer = m_coreProcess.mode() == CoreMode::Server;
-  const bool isStarted = m_coreProcess.isStarted();
+  const bool isStarted = m_coreProcess.requested();
 
   QString startText;
   QString stopText;
@@ -616,8 +647,36 @@ void MainWindow::updateSecurityIcon(bool visible)
   m_statusBar->setSecurityIcon(TlsUtility::isEnabled());
 }
 
+void MainWindow::updateLinkStatus()
+{
+#ifdef Q_OS_MACOS
+  const auto &link = m_coreProcess.link();
+  const auto endpoint = link.endpoint();
+  const bool automatic = Settings::thunderboltAuto();
+  ui->linkStatus->setVisible(automatic);
+  QString text = link.active() ? link.status() : tr("Discovers paired Macs over Thunderbolt");
+  if (automatic && link.active() && !endpoint.address.isEmpty()) {
+    const auto state = m_coreProcess.connectionState();
+    if (state == ConnectionState::Connected)
+      text = tr("Connected via Thunderbolt");
+    else if (state == ConnectionState::Listening)
+      text = tr("Waiting for a client…");
+    else
+      text = tr("Connecting via Thunderbolt…");
+    if (!link.peer().isEmpty())
+      text = QStringLiteral("%1 · %2").arg(link.peer().left(32), text);
+  }
+  ui->linkStatus->setText(text);
+  ui->linkStatus->setToolTip(
+      endpoint.address.isEmpty() ? text : QStringLiteral("[%1]:%2").arg(endpoint.address).arg(endpoint.port)
+  );
+#endif
+}
+
 void MainWindow::updateNetworkInfo()
 {
+  if (Settings::thunderboltAuto())
+    return;
   const auto mode = m_coreProcess.mode();
   if (mode == CoreMode::None) {
     return;
@@ -743,11 +802,16 @@ void MainWindow::applyConfig()
     setWindowTitle(kAppName);
   }
 
+  const QSignalBlocker methodBlocker(ui->rbThunderbolt);
+  const QSignalBlocker portBlocker(ui->manualPort);
+  ui->rbThunderbolt->setChecked(Settings::thunderboltAuto());
+  ui->rbManual->setChecked(!Settings::thunderboltAuto());
+  ui->manualPort->setValue(Settings::value(Settings::Core::Port).toInt());
   const auto host = Settings::value(Settings::Client::RemoteHost).toString();
   QSignalBlocker hostnameBlocker(ui->cbHostname);
   ui->cbHostname->clear();
   ui->cbHostname->addItems(Settings::value(Settings::Client::RecentRemoteHosts).toStringList());
-  if (!host.isEmpty())
+  if (!host.isEmpty() || Settings::personalBuild())
     ui->cbHostname->setCurrentText(host);
 
   updateFingerprintButton();
@@ -768,7 +832,7 @@ void MainWindow::saveSettings() const
   } else if (ui->rbModeServer->isChecked()) {
     Settings::setValue(Settings::Core::CoreMode, Settings::CoreMode::Server);
   }
-  if (!ui->cbHostname->currentText().isEmpty()) {
+  if (!Settings::thunderboltAuto() && !ui->cbHostname->currentText().isEmpty()) {
     Settings::setValue(Settings::Client::RemoteHost, ui->cbHostname->currentText());
   }
   Settings::save();
@@ -850,7 +914,11 @@ void MainWindow::handleConnectionRefused(deskflow::core::ConnectionRefusal reaso
   m_clientErrorVisible = true;
   showAndActivate();
 
-  const auto address = Settings::value(Settings::Client::RemoteHost).toString();
+  auto address = Settings::value(Settings::Client::RemoteHost).toString();
+#ifdef Q_OS_MACOS
+  if (Settings::thunderboltAuto())
+    address = m_coreProcess.link().endpoint().address;
+#endif
   QMessageBox::warning(
       this, tr("%1 Connection Error").arg(kAppName),
       tr("<p>Failed to connect to the server '%1'.</p>"
@@ -956,7 +1024,7 @@ void MainWindow::closeEvent(QCloseEvent *event)
 
   if (m_saveOnExit) {
     Settings::setValue(Settings::Gui::WindowGeometry, geometry());
-    Settings::setValue(Settings::Gui::AutoStartCore, m_coreProcess.isStarted());
+    Settings::setValue(Settings::Gui::AutoStartCore, m_coreProcess.requested());
   }
   qDebug() << "quitting application";
 
@@ -978,6 +1046,8 @@ void MainWindow::showFirstConnectedMessage()
 
 void MainWindow::updateStatus()
 {
+  updateLinkStatus();
+  ui->connectionMethod->setEnabled(m_coreProcess.processState() != ProcessState::Stopping);
   using enum ProcessState;
   const auto connection = m_coreProcess.connectionState();
   const auto process = m_coreProcess.processState();
@@ -1004,7 +1074,8 @@ void MainWindow::coreProcessStateChanged(ProcessState state)
     }
   }
 
-  if (state == Started || state == Starting || state == RetryPending) {
+  if (state == Started || state == Starting || state == RetryPending ||
+      (state == Stopping && m_coreProcess.requested())) {
     disconnect(ui->btnToggleCore, &QPushButton::clicked, m_actionStartCore, &QAction::trigger);
     connect(ui->btnToggleCore, &QPushButton::clicked, m_actionStopCore, &QAction::trigger, Qt::UniqueConnection);
 
@@ -1041,7 +1112,7 @@ void MainWindow::coreConnectionStateChanged(ConnectionState state)
   if (state != ConnectionState::Connected) {
     secureSocket(false);
   } else {
-    if (m_coreProcess.mode() == CoreMode::Client) {
+    if (!Settings::thunderboltAuto() && m_coreProcess.mode() == CoreMode::Client) {
       if (const auto host = ui->cbHostname->currentText(); !host.isEmpty()) {
         QStringList recentHosts = Settings::value(Settings::Client::RecentRemoteHosts).toStringList();
         if (recentHosts.isEmpty() || recentHosts.first() != host) {
@@ -1274,6 +1345,8 @@ void MainWindow::serverClientsChanged(const QStringList &clients)
   if (m_coreProcess.mode() != CoreMode::Server || !m_coreProcess.isStarted())
     return;
   m_statusBar->setServerClients(clients);
+  if (Settings::thunderboltAuto() && !clients.isEmpty())
+    ui->linkStatus->setText(tr("%1 · Connected via Thunderbolt").arg(clients.join(", ").left(32)));
 }
 
 void MainWindow::daemonIpcClientConnectionFailed()
@@ -1285,7 +1358,7 @@ void MainWindow::daemonIpcClientConnectionFailed()
 
 void MainWindow::toggleCanRunCore(bool enableButtons)
 {
-  const bool isStarted = m_coreProcess.isStarted();
+  const bool isStarted = m_coreProcess.requested();
   ui->btnToggleCore->setEnabled(enableButtons);
   ui->btnRestartCore->setEnabled(enableButtons && isStarted);
   m_actionStartCore->setEnabled(enableButtons);
@@ -1393,5 +1466,5 @@ bool MainWindow::canRunCore() const
   const auto mode = m_coreProcess.mode();
   const bool isServer = mode == Settings::CoreMode::Server;
   const bool isClient = mode == Settings::CoreMode::Client;
-  return ((isServer || isClient) && (isClient && !ui->cbHostname->currentText().isEmpty()) || isServer);
+  return isServer || (isClient && (Settings::thunderboltAuto() || !ui->cbHostname->currentText().trimmed().isEmpty()));
 }

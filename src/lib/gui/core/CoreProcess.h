@@ -12,6 +12,10 @@
 #include "gui/FileTail.h"
 #include "gui/config/ServerConfig.h"
 
+#ifdef Q_OS_MACOS
+#include "ThunderboltLink.h"
+#endif
+
 #include <QMutex>
 #include <QObject>
 #include <QProcess>
@@ -47,6 +51,21 @@ public:
   void applyLogLevel();
   void clearSettings();
   void retryDaemon();
+
+  bool requested() const
+  {
+#ifdef Q_OS_MACOS
+    if (m_link.active())
+      return true;
+#endif
+    return isStarted();
+  }
+#ifdef Q_OS_MACOS
+  const ThunderboltLink &link() const
+  {
+    return m_link;
+  }
+#endif
 
   // getters
   Settings::CoreMode mode() const
@@ -121,6 +140,11 @@ private:
   static QString wrapIpv6(const QString &address);
 
   const ServerConfig &m_serverConfig;
+#ifdef Q_OS_MACOS
+  ThunderboltLink m_link;
+  ThunderboltLink::Endpoint m_runningEndpoint;
+  int m_failedStarts = 0;
+#endif
   QString m_address;
   ProcessState m_processState = ProcessState::Stopped;
   ConnectionState m_connectionState = ConnectionState::Disconnected;

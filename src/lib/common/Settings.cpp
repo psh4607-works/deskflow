@@ -325,6 +325,9 @@ QVariant Settings::defaultValue(const QString &key)
     return computerDefaults(computerKey);
   }
 
+  if (key == Mac::ThunderboltAuto)
+    return personalBuild();
+
   if (m_defaultFalseValues.contains(key))
     return false;
 
@@ -494,8 +497,38 @@ void Settings::setValue(const QString &key, const QVariant &value)
   Q_EMIT instance()->settingsChanged(key);
 }
 
+bool Settings::personalBuild()
+{
+#ifdef MAC_PERSONAL_BUILD
+  return true;
+#else
+  return false;
+#endif
+}
+
+bool Settings::thunderboltAuto()
+{
+  return personalBuild() && value(Mac::ThunderboltAuto).toBool();
+}
+
+// Only the child core receives an endpoint. Never persist discovery results over manual settings.
+void Settings::useThunderboltEndpoint(bool server, const QString &address, quint16 port)
+{
+  instance()->m_sessionOverrides = {
+      {Core::Interface, server ? address : QString()},
+      {Client::RemoteHost, server ? QString() : address},
+      {Core::Port, port},
+      {Security::TlsEnabled, true},
+      {Security::CheckPeers, true},
+      {Mac::DirectLink, true}
+  };
+}
+
 QVariant Settings::value(const QString &key)
 {
+  const auto &overrides = instance()->m_sessionOverrides;
+  if (auto it = overrides.constFind(key); it != overrides.cend())
+    return it.value();
   const bool useState = Settings::m_stateKeys.contains(key) && !instance()->isPortableMode();
   auto settings = useState ? instance()->m_stateSettings : instance()->m_settings;
   return settings->value(key, defaultValue(key));

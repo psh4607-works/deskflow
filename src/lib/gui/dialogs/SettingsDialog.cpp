@@ -221,7 +221,8 @@ void SettingsDialog::updateText()
 void SettingsDialog::accept()
 {
   Settings::setValue(Settings::Core::Port, ui->sbPort->value());
-  Settings::setValue(Settings::Core::Interface, ui->comboInterface->currentData());
+  if (!Settings::thunderboltAuto())
+    Settings::setValue(Settings::Core::Interface, ui->comboInterface->currentData());
   Settings::setValue(Settings::Log::Level, ui->comboLogLevel->currentData());
   Settings::setValue(Settings::Log::ToFile, ui->groupLogToFile->isChecked());
   Settings::setValue(Settings::Log::File, ui->lineLogFilename->text());
@@ -368,8 +369,8 @@ void SettingsDialog::updateControls()
   const bool serviceChecked = ui->groupService->isChecked();
   const bool logToFile = ui->groupLogToFile->isChecked();
 
-  ui->sbPort->setEnabled(writable);
-  ui->comboInterface->setEnabled(writable);
+  ui->sbPort->setEnabled(writable && !(Settings::thunderboltAuto() && isClientMode()));
+  ui->comboInterface->setEnabled(writable && !Settings::thunderboltAuto());
   ui->comboLogLevel->setEnabled(writable);
   ui->groupLogToFile->setEnabled(writable);
   ui->comboLanguage->setEnabled(writable);

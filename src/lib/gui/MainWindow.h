@@ -107,6 +107,7 @@ private:
   void showMyFingerprint();
   void updateSecurityIcon(bool visible);
   void updateNetworkInfo();
+  void updateLinkStatus();
 
   void coreModeToggled(bool checked);
   void updateModeControls();

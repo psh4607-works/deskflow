@@ -40,6 +40,7 @@
 	<false/>
 
 	<!-- Local Lan Entitlements -->
+	@BONJOUR_SERVICES@
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>This app uses local network permissions for communication between a Deskflow server and clients.</string>
 	<key>com.apple.security.networking.local</key>

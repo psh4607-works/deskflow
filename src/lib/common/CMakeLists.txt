@@ -46,3 +46,7 @@ target_include_directories(common
     $<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}/src/lib>
     $<BUILD_INTERFACE:${CMAKE_BINARY_DIR}/src/lib>
 )
+
+if(APPLE AND MAC_PERSONAL_BUILD)
+  target_compile_definitions(common PRIVATE MAC_PERSONAL_BUILD)
+endif()

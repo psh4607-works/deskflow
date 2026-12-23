@@ -71,6 +71,7 @@ Q_SIGNALS:
   void ipAddressesChanged(const QStringList &addresses);
 #ifdef Q_OS_MACOS
   void directLinkRestored();
+  void networkChanged();
 #endif
 
 private:

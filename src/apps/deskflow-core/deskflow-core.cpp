@@ -21,6 +21,10 @@
 #include "arch/win32/ArchMiscWindows.h"
 #endif
 
+#ifdef Q_OS_MACOS
+#include "common/Settings.h"
+#include <QHostAddress>
+#endif
 #include <QApplication>
 #include <QFileInfo>
 #include <QSharedMemory>
@@ -115,6 +119,19 @@ int main(int argc, char **argv)
   }
 
   parser.parse();
+
+#ifdef Q_OS_MACOS
+  if (Settings::personalBuild() && qEnvironmentVariableIsSet("DESKFLOW_TB_ADDRESS")) {
+    const QHostAddress address(qEnvironmentVariable("DESKFLOW_TB_ADDRESS"));
+    const auto port = qEnvironmentVariable("DESKFLOW_TB_PORT").toUShort();
+    if (address.protocol() != QAbstractSocket::IPv6Protocol || !address.isLinkLocal() ||
+        address.scopeId() != "bridge0" || !port)
+      return s_exitFailed;
+    Settings::useThunderboltEndpoint(parser.serverMode(), address.toString(), port);
+    qunsetenv("DESKFLOW_TB_ADDRESS");
+    qunsetenv("DESKFLOW_TB_PORT");
+  }
+#endif
 
   EventQueue events;
   const auto processName = QFileInfo(argv[0]).fileName();

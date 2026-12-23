@@ -46,7 +46,7 @@ void NetworkMonitor::startMonitoring(int intervalMs)
 
   m_isMonitoring = true;
 #ifdef Q_OS_MACOS
-  if (Settings::value(Settings::Mac::DirectLink).toBool()) {
+  if (Settings::thunderboltAuto() || Settings::value(Settings::Mac::DirectLink).toBool()) {
     watchNetwork();
     return;
   }
@@ -164,6 +164,7 @@ void NetworkMonitor::updateNetworkState()
 {
   setIpAddresses(validAddresses());
 #ifdef Q_OS_MACOS
+  Q_EMIT networkChanged();
   if (!Settings::value(Settings::Mac::DirectLink).toBool())
     return;
   const auto address = Settings::value(Settings::Core::Interface).toString();

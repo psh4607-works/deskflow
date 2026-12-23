@@ -200,6 +200,27 @@
         </widget>
        </item>
        <item>
+        <widget class="QWidget" name="connectionMethod">
+         <layout class="QHBoxLayout" name="connectionLayout">
+          <property name="topMargin"><number>0</number></property>
+          <property name="bottomMargin"><number>0</number></property>
+          <item><widget class="QRadioButton" name="rbThunderbolt">
+           <property name="text"><string>Thunderbolt automatic</string></property>
+           <property name="toolTip"><string>Find a paired Mac on the Thunderbolt Bridge using Bonjour.</string></property>
+          </widget></item>
+          <item><widget class="QRadioButton" name="rbManual">
+           <property name="text"><string>Manual</string></property>
+          </widget></item>
+          <item><widget class="QLabel" name="linkStatus">
+           <property name="textFormat"><enum>Qt::PlainText</enum></property>
+           <property name="alignment"><set>Qt::AlignRight|Qt::AlignVCenter</set></property>
+           <property name="wordWrap"><bool>true</bool></property>
+           <property name="sizePolicy"><sizepolicy hsizetype="Expanding" vsizetype="Preferred"/></property>
+          </widget></item>
+         </layout>
+        </widget>
+       </item>
+       <item>
         <widget class="QWidget" name="widgetModeOptions" native="true">
          <property name="sizePolicy">
           <sizepolicy hsizetype="Preferred" vsizetype="Maximum">
@@ -423,6 +444,15 @@
                </property>
               </widget>
              </item>
+             <item><widget class="QLabel" name="portLabel">
+              <property name="text"><string>Port</string></property>
+              <property name="buddy"><cstring>manualPort</cstring></property>
+             </widget></item>
+             <item><widget class="QSpinBox" name="manualPort">
+              <property name="minimum"><number>1</number></property>
+              <property name="maximum"><number>65535</number></property>
+              <property name="keyboardTracking"><bool>false</bool></property>
+             </widget></item>
             </layout>
            </widget>
           </item>

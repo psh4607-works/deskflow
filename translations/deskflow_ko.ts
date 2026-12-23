@@ -487,6 +487,42 @@ Do you want to connect to the server?
 <context>
     <name>MainWindow</name>
     <message>
+        <source>Thunderbolt automatic</source>
+        <translation>Thunderbolt 자동 연결</translation>
+    </message>
+    <message>
+        <source>Find a paired Mac on the Thunderbolt Bridge using Bonjour.</source>
+        <translation>Bonjour로 Thunderbolt 브리지에 연결된 Mac을 찾습니다.</translation>
+    </message>
+    <message>
+        <source>Manual</source>
+        <translation>수동 연결</translation>
+    </message>
+    <message>
+        <source>Port</source>
+        <translation>포트</translation>
+    </message>
+    <message>
+        <source>Discovers paired Macs over Thunderbolt</source>
+        <translation>Thunderbolt로 페어링한 Mac을 찾습니다.</translation>
+    </message>
+    <message>
+        <source>Connected via Thunderbolt</source>
+        <translation>Thunderbolt 연결됨</translation>
+    </message>
+    <message>
+        <source>Waiting for a client…</source>
+        <translation>클라이언트 연결 대기 중…</translation>
+    </message>
+    <message>
+        <source>Connecting via Thunderbolt…</source>
+        <translation>Thunderbolt 연결 중…</translation>
+    </message>
+    <message>
+        <source>%1 · Connected via Thunderbolt</source>
+        <translation>%1 · Thunderbolt 연결됨</translation>
+    </message>
+    <message>
         <source>This computer&apos;s name:</source>
         <translation>이 컴퓨터 이름:</translation>
     </message>
@@ -1326,6 +1362,14 @@ Enabling this setting will disable the server config GUI.</source>
 <context>
     <name>StatusBar</name>
     <message>
+        <source>Thunderbolt automatic connection pending</source>
+        <translation>Thunderbolt 자동 연결 대기 중</translation>
+    </message>
+    <message>
+        <source>Connected via Thunderbolt</source>
+        <translation>Thunderbolt 연결됨</translation>
+    </message>
+    <message>
         <source>%1 is not running</source>
         <translation>%1 실행 중이 아닙니다</translation>
     </message>
@@ -1435,6 +1479,49 @@ Enabling this setting will disable the server config GUI.</source>
     <message>
         <source>A computer with this name already exists</source>
         <translation type="unfinished">동명의 컴퓨터가 이미 존재합니다</translation>
+    </message>
+</context>
+<context>
+    <name>deskflow::gui::ThunderboltLink</name>
+    <message>
+        <source>Invalid server port</source>
+        <translation>서버 포트를 확인하세요.</translation>
+    </message>
+    <message>
+        <source>Looking for a Thunderbolt server…</source>
+        <translation>Thunderbolt 서버 찾는 중…</translation>
+    </message>
+    <message>
+        <source>Thunderbolt server ready</source>
+        <translation>Thunderbolt 서버 준비 완료</translation>
+    </message>
+    <message>
+        <source>Multiple servers found. Select Manual to choose one.</source>
+        <translation>서버가 여러 대입니다. 수동 연결에서 서버를 지정하세요.</translation>
+    </message>
+    <message>
+        <source>Invalid Thunderbolt server address</source>
+        <translation>Thunderbolt 서버 주소를 확인하세요.</translation>
+    </message>
+    <message>
+        <source>Thunderbolt server found</source>
+        <translation>Thunderbolt 서버를 찾았습니다.</translation>
+    </message>
+    <message>
+        <source>Bonjour unavailable (%1). Check Local Network access.</source>
+        <translation>Bonjour 오류(%1). 로컬 네트워크 접근 권한을 확인하세요.</translation>
+    </message>
+    <message>
+        <source>Enable TLS and peer fingerprint checks in Settings</source>
+        <translation>설정에서 TLS와 인증서 지문 확인을 켜세요.</translation>
+    </message>
+    <message>
+        <source>Waiting for Thunderbolt cable…</source>
+        <translation>Thunderbolt 케이블 연결 대기 중…</translation>
+    </message>
+    <message>
+        <source>Starting Bonjour…</source>
+        <translation>Bonjour 시작 중…</translation>
     </message>
 </context>
 </TS>
