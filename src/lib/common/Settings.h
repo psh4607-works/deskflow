@@ -41,6 +41,10 @@ public:
     inline static const auto AvoidDock = QStringLiteral("mac/avoidDock");
     inline static const auto BlockClipboardSend = QStringLiteral("mac/blockClipboardSend");
     inline static const auto BlockClipboardReceive = QStringLiteral("mac/blockClipboardReceive");
+    inline static const auto WakeOnCable = QStringLiteral("mac/wakeOnCable");
+    inline static const auto WakeOnPointer = QStringLiteral("mac/wakeOnPointer");
+    inline static const auto PreventIdleSleep = QStringLiteral("mac/preventIdleSleep");
+    inline static const auto OnlyOnAC = QStringLiteral("mac/onlyOnAC");
     inline static const auto ThunderboltAuto = QStringLiteral("mac/thunderboltAuto");
     inline static const auto DirectLink = QStringLiteral("mac/directLink");
   };
@@ -219,6 +223,7 @@ public:
   static QString tlsTrustedClientsDb();
   static bool personalBuild();
   static bool thunderboltAuto();
+  static bool wakeOnPointerEntry();
   static void useThunderboltEndpoint(bool server, const QString &address, quint16 port);
   static QString logLevelText();
   static QSettingsProxy &proxy();
@@ -298,6 +303,10 @@ private:
     , Mac::BlockClipboardReceive
     , Mac::DirectLink
     , Mac::ThunderboltAuto
+    , Mac::WakeOnCable
+    , Mac::WakeOnPointer
+    , Mac::PreventIdleSleep
+    , Mac::OnlyOnAC
     , Client::InvertYScroll
     , Client::InvertXScroll
     , Client::LanguageSync
@@ -403,6 +412,10 @@ private:
     , Gui::CloseReminder
     , Gui::LogExpanded
     , Gui::SymbolicTrayIcon
+    , Mac::WakeOnCable
+    , Mac::WakeOnPointer
+    , Mac::PreventIdleSleep
+    , Mac::OnlyOnAC
     , Security::TlsEnabled
     , Security::CheckPeers
     , Server::EnableClipboard

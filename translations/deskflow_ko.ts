@@ -487,6 +487,10 @@ Do you want to connect to the server?
 <context>
     <name>MainWindow</name>
     <message>
+        <source>Power…</source>
+        <translation>전원 설정…</translation>
+    </message>
+    <message>
         <source>Thunderbolt automatic</source>
         <translation>Thunderbolt 자동 연결</translation>
     </message>
@@ -1140,6 +1144,10 @@ Enabling this setting will disable the server config GUI.</source>
 <context>
     <name>SettingsDialog</name>
     <message>
+        <source>Use Power… in Thunderbolt automatic mode.</source>
+        <translation>Thunderbolt 자동 연결에서는 ‘전원 설정…’을 사용하세요.</translation>
+    </message>
+    <message>
         <source>Preferences</source>
         <translation>환경설정</translation>
     </message>
@@ -1522,6 +1530,45 @@ Enabling this setting will disable the server config GUI.</source>
     <message>
         <source>Starting Bonjour…</source>
         <translation>Bonjour 시작 중…</translation>
+    </message>
+</context>
+<context>
+    <name>ThunderboltPowerDialog</name>
+    <message>
+        <source>Thunderbolt power settings</source>
+        <translation>Thunderbolt 전원 설정</translation>
+    </message>
+    <message>
+        <source>Applies to this Mac during automatic connection. Screen lock stays in effect.</source>
+        <translation>자동 연결을 실행하는 동안 이 Mac에 적용됩니다. 화면 잠금은 유지됩니다.</translation>
+    </message>
+    <message>
+        <source>Display</source>
+        <translation>화면</translation>
+    </message>
+    <message>
+        <source>Wake display on Thunderbolt connection</source>
+        <translation>Thunderbolt 연결 시 화면 깨우기</translation>
+    </message>
+    <message>
+        <source>Wake display when the remote pointer enters</source>
+        <translation>원격 포인터 진입 시 화면 깨우기</translation>
+    </message>
+    <message>
+        <source>Pointer entry applies only to the Mac receiving input.</source>
+        <translation>포인터 진입 설정은 입력을 받는 Mac에서만 사용할 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>System sleep</source>
+        <translation>시스템 잠자기</translation>
+    </message>
+    <message>
+        <source>Prevent idle sleep while Thunderbolt is connected</source>
+        <translation>Thunderbolt 연결 중 시스템 자동 잠자기 방지</translation>
+    </message>
+    <message>
+        <source>Only prevent sleep when connected to a power adapter</source>
+        <translation>전원 어댑터 연결 시에만 잠자기 방지</translation>
     </message>
 </context>
 </TS>

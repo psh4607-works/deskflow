@@ -229,7 +229,8 @@ void SettingsDialog::accept()
   Settings::setValue(Settings::Daemon::Elevate, ui->cbElevateDaemon->isChecked());
   Settings::setValue(Settings::Gui::Autohide, ui->rbAutoHide->isChecked());
   Settings::setValue(Settings::Gui::AutoUpdateCheck, ui->cbAutoUpdate->isChecked());
-  Settings::setValue(Settings::Core::PreventSleep, ui->cbPreventSleep->isChecked());
+  if (!Settings::thunderboltAuto())
+    Settings::setValue(Settings::Core::PreventSleep, ui->cbPreventSleep->isChecked());
   Settings::setValue(Settings::Security::Certificate, ui->lineTlsCertPath->text());
   Settings::setValue(Settings::Security::KeySize, ui->comboTlsKeyLength->currentText().toInt());
   Settings::setValue(Settings::Security::TlsEnabled, ui->groupSecurity->isChecked());
@@ -382,7 +383,9 @@ void SettingsDialog::updateControls()
   ui->rbShowOnStart->setEnabled(writable);
   ui->btnClearAllSettings->setEnabled(writable);
   ui->cbAutoUpdate->setEnabled(writable);
-  ui->cbPreventSleep->setEnabled(writable);
+  ui->cbPreventSleep->setEnabled(writable && !Settings::thunderboltAuto());
+  if (Settings::thunderboltAuto())
+    ui->cbPreventSleep->setToolTip(tr("Use Power… in Thunderbolt automatic mode."));
   ui->lineTlsCertPath->setEnabled(writable);
   ui->comboTlsKeyLength->setEnabled(writable);
   ui->rbCloseToTray->setEnabled(writable);

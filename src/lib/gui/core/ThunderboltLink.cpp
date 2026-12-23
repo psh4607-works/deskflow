@@ -198,6 +198,7 @@ void ThunderboltLink::start(bool server)
 void ThunderboltLink::stop()
 {
   m_active = false;
+  m_power.setCableConnected(false);
   m_retry.stop();
   m_monitor.stopMonitoring();
   m_discovery.reset();
@@ -229,6 +230,7 @@ void ThunderboltLink::refresh()
     return;
   if (!Settings::value(Settings::Security::TlsEnabled).toBool() ||
       (m_server && !Settings::value(Settings::Security::CheckPeers).toBool())) {
+    m_power.setCableConnected(false);
     m_discovery.reset();
     update({}, ThunderboltLink::tr("Enable TLS and peer fingerprint checks in Settings"));
     return;
@@ -240,6 +242,7 @@ void ThunderboltLink::refresh()
                       CFDictionaryGetValue(static_cast<CFDictionaryRef>(state), kSCPropNetLinkActive) == kCFBooleanTrue;
   if (state)
     CFRelease(state);
+  m_power.setCableConnected(active);
   QString local;
   if (active && interface.index() > 0 && interface.flags().testFlag(QNetworkInterface::IsUp) &&
       interface.flags().testFlag(QNetworkInterface::IsRunning)) {

@@ -511,6 +511,15 @@ bool Settings::thunderboltAuto()
   return personalBuild() && value(Mac::ThunderboltAuto).toBool();
 }
 
+bool Settings::wakeOnPointerEntry()
+{
+  if (instance()->m_sessionOverrides.isEmpty())
+    return true;
+  // The GUI can change this option while the core is running. Read only on entry.
+  const QSettings current(settingsFile(), QSettings::IniFormat);
+  return current.value(Mac::WakeOnPointer, defaultValue(Mac::WakeOnPointer)).toBool();
+}
+
 // Only the child core receives an endpoint. Never persist discovery results over manual settings.
 void Settings::useThunderboltEndpoint(bool server, const QString &address, quint16 port)
 {
@@ -520,6 +529,7 @@ void Settings::useThunderboltEndpoint(bool server, const QString &address, quint
       {Core::Port, port},
       {Security::TlsEnabled, true},
       {Security::CheckPeers, true},
+      {Core::PreventSleep, false}, // Automatic mode manages system idle sleep separately from display sleep.
       {Mac::DirectLink, true}
   };
 }

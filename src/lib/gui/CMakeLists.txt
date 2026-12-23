@@ -13,6 +13,10 @@ if(APPLE)
     core/OSXNetworkMonitor.mm
     core/ThunderboltLink.cpp
     core/ThunderboltLink.h
+    core/ThunderboltPower.cpp
+    core/ThunderboltPower.h
+    dialogs/ThunderboltPowerDialog.cpp
+    dialogs/ThunderboltPowerDialog.h
   )
 endif()
 

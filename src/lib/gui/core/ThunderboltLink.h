@@ -2,6 +2,7 @@
 #pragma once
 
 #include "NetworkMonitor.h"
+#include "ThunderboltPower.h"
 #include <QTimer>
 #include <memory>
 
@@ -51,6 +52,7 @@ private:
   void update(Endpoint endpoint, const QString &status, const QString &peer = {});
 
   NetworkMonitor m_monitor;
+  ThunderboltPower m_power;
   QTimer m_retry;
   std::unique_ptr<Discovery> m_discovery;
   bool m_server = false;

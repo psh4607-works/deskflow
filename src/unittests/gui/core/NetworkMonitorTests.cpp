@@ -11,6 +11,10 @@
 #include "common/Settings.h"
 #include "gui/core/CoreProcess.h"
 #include "gui/widgets/StatusBar.h"
+#ifdef Q_OS_MACOS
+#include "gui/dialogs/ThunderboltPowerDialog.h"
+#include <QCheckBox>
+#endif
 #include <QLabel>
 #include <QSignalSpy>
 #include <QTemporaryDir>
@@ -105,6 +109,7 @@ void NetworkMonitorTests::bridgeIntegration()
   Settings::setValue(Settings::Core::ComputerName, "BridgeTest");
   Settings::setValue(Settings::Core::Port, 24983);
   Settings::setValue(Settings::Mac::ThunderboltAuto, true);
+  Settings::setValue(Settings::Mac::WakeOnCable, false);
   ThunderboltLink link;
   connect(&link, &ThunderboltLink::statusChanged, this, [&] { qInfo() << link.status(); });
   link.start(role == "server");
@@ -123,6 +128,82 @@ void NetworkMonitorTests::bridgeIntegration()
   link.stop();
   QVERIFY(!link.active());
   QVERIFY(link.endpoint().address.isEmpty());
+}
+
+void NetworkMonitorTests::powerDialog()
+{
+  QTemporaryDir dir;
+  QVERIFY(dir.isValid());
+  Settings::setSettingsFile(dir.filePath("power.conf"));
+  Settings::setStateFile(dir.filePath("power.state"));
+  using Mac = Settings::Mac;
+  using Power = ThunderboltPower;
+  QVERIFY(!Power::shouldPreventSleep(false, true, false, true));
+  QVERIFY(!Power::shouldPreventSleep(true, false, false, true));
+  QVERIFY(!Power::shouldPreventSleep(true, true, true, false));
+  QVERIFY(Power::shouldPreventSleep(true, true, true, true));
+  QVERIFY(Power::shouldPreventSleep(true, true, false, false));
+
+  ThunderboltPowerDialog client(nullptr, true);
+  auto *prevent = client.findChild<QCheckBox *>(Mac::PreventIdleSleep);
+  auto *adapter = client.findChild<QCheckBox *>(Mac::OnlyOnAC);
+  auto *pointer = client.findChild<QCheckBox *>(Mac::WakeOnPointer);
+  auto *cable = client.findChild<QCheckBox *>(Mac::WakeOnCable);
+  QVERIFY(prevent && adapter && pointer && cable);
+  QVERIFY(prevent->isChecked() && adapter->isChecked() && pointer->isChecked() && cable->isChecked());
+  prevent->click();
+  QVERIFY(!adapter->isEnabled() && adapter->isChecked());
+  prevent->click();
+  QVERIFY(adapter->isEnabled());
+  adapter->click();
+  prevent->click();
+  pointer->click();
+  cable->click();
+  client.accept();
+  ThunderboltPowerDialog server(nullptr, false);
+  QVERIFY(!server.findChild<QCheckBox *>(Mac::WakeOnPointer)->isEnabled());
+  QVERIFY(!server.findChild<QCheckBox *>(Mac::OnlyOnAC)->isChecked());
+  QVERIFY(!server.findChild<QCheckBox *>(Mac::OnlyOnAC)->isEnabled());
+  QVERIFY(!Settings::value(Mac::WakeOnPointer).toBool());
+  server.findChild<QCheckBox *>(Mac::WakeOnCable)->click();
+  server.reject();
+  QVERIFY(!Settings::value(Mac::WakeOnCable).toBool());
+}
+
+void NetworkMonitorTests::idleSleepOnBridge()
+{
+  if (!Settings::personalBuild() ||
+      !QNetworkInterface::interfaceFromName("bridge0").flags().testFlag(QNetworkInterface::IsRunning))
+    QSKIP("Requires an active Thunderbolt bridge on a personal build");
+  QTemporaryDir dir;
+  QVERIFY(dir.isValid());
+  Settings::setSettingsFile(dir.filePath("power.conf"));
+  Settings::setStateFile(dir.filePath("power.state"));
+  Settings::setValue(Settings::Mac::WakeOnCable, false);
+  Settings::setValue(Settings::Mac::OnlyOnAC, false);
+  Settings::setValue(Settings::Mac::PreventIdleSleep, true);
+  const auto held = [] {
+    QProcess pmset;
+    pmset.start("/usr/bin/pmset", {"-g", "assertions"});
+    if (!pmset.waitForFinished(3000))
+      return false;
+    for (const auto &line : pmset.readAllStandardOutput().split('\n')) {
+      if (line.contains("pid " + QByteArray::number(QCoreApplication::applicationPid()) + "(") &&
+          line.contains("PreventUserIdleSystemSleep") && line.contains("Deskflow Thunderbolt"))
+        return true;
+    }
+    return false;
+  };
+  ThunderboltLink link;
+  QVERIFY(!held());
+  link.start(false);
+  QTRY_VERIFY_WITH_TIMEOUT(held(), 1000);
+  Settings::setValue(Settings::Mac::PreventIdleSleep, false);
+  QTRY_VERIFY_WITH_TIMEOUT(!held(), 1000);
+  Settings::setValue(Settings::Mac::PreventIdleSleep, true);
+  QTRY_VERIFY_WITH_TIMEOUT(held(), 1000);
+  link.stop();
+  QTRY_VERIFY_WITH_TIMEOUT(!held(), 1000);
 }
 #endif
 

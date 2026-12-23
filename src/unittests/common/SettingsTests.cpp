@@ -111,6 +111,17 @@ void SettingsTests::checkClearState()
   QVERIFY(!Settings::value(Settings::Gui::WindowGeometry).toRect().isValid());
 }
 
+void SettingsTests::thunderboltPowerDefaults()
+{
+  for (const auto &key : {"mac/wakeOnCable", "mac/wakeOnPointer", "mac/preventIdleSleep", "mac/onlyOnAC"}) {
+    QVERIFY2(Settings::validKeys().contains(key), key);
+    QVERIFY(Settings::defaultValue(key).toBool());
+    Settings::setValue(key, false);
+    QVERIFY(!Settings::value(key).toBool());
+    Settings::setValue(key);
+  }
+}
+
 void SettingsTests::connectionMode()
 {
   const auto key = QStringLiteral("mac/thunderboltAuto");
@@ -120,9 +131,17 @@ void SettingsTests::connectionMode()
   QVERIFY(!Settings::value(key).toBool());
   Settings::setValue(key);
   Settings::setValue(Settings::Client::RemoteHost, "manual.local");
+  Settings::setValue(Settings::Mac::WakeOnPointer, false);
+  QVERIFY(Settings::wakeOnPointerEntry()); // Manual connections retain the original behavior.
+  Settings::setValue(Settings::Core::PreventSleep, true);
   Settings::useThunderboltEndpoint(false, "fe80::2%bridge0", 24801);
   QCOMPARE(Settings::value(Settings::Client::RemoteHost).toString(), "fe80::2%bridge0");
   QCOMPARE(Settings::value(Settings::Core::Port).toInt(), 24801);
+  QVERIFY(!Settings::value(Settings::Core::PreventSleep).toBool());
+  QVERIFY(!Settings::wakeOnPointerEntry());
+  Settings::setValue(Settings::Mac::WakeOnPointer, true);
+  QVERIFY(Settings::wakeOnPointerEntry());
+  QVERIFY(QSettings(m_settingsFile, QSettings::IniFormat).value(Settings::Core::PreventSleep).toBool());
   QVERIFY(Settings::value(Settings::Security::CheckPeers).toBool());
   QCOMPARE(
       QSettings(m_settingsFile, QSettings::IniFormat).value(Settings::Client::RemoteHost).toString(), "manual.local"

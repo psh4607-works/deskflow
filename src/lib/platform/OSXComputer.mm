@@ -855,11 +855,13 @@ void OSXComputer::enter()
     // reset buttons
     m_buttonState.reset();
 
-    const auto result = IOPMAssertionDeclareUserActivity(
-        CFSTR("Deskflow client entry"), kIOPMUserActiveLocal, &m_userActivityAssertionID
-    );
-    if (result != kIOReturnSuccess) {
-      LOG_WARN("failed to declare user activity: %d", result);
+    if (Settings::wakeOnPointerEntry()) {
+      const auto result = IOPMAssertionDeclareUserActivity(
+          CFSTR("Deskflow client entry"), kIOPMUserActiveLocal, &m_userActivityAssertionID
+      );
+      if (result != kIOReturnSuccess) {
+        LOG_WARN("failed to declare user activity: %d", result);
+      }
     }
 
     avoidSupression();

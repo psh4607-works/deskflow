@@ -19,6 +19,9 @@
 #include "dialogs/HelpDialog.h"
 #include "dialogs/ServerConfigDialog.h"
 #include "dialogs/SettingsDialog.h"
+#ifdef Q_OS_MACOS
+#include "dialogs/ThunderboltPowerDialog.h"
+#endif
 
 #include "common/PlatformInfo.h"
 #include "common/Settings.h"
@@ -309,6 +312,10 @@ void MainWindow::connectSlots()
     Settings::setValue(Settings::Core::Port, port);
   });
 #ifdef Q_OS_MACOS
+  connect(ui->btnThunderboltPower, &QPushButton::clicked, this, [this] {
+    ThunderboltPowerDialog dialog(this, ui->rbModeClient->isChecked());
+    dialog.exec();
+  });
   connect(&m_coreProcess.link(), &ThunderboltLink::statusChanged, this, &MainWindow::updateLinkStatus);
 #endif
   connect(ui->cbHostname->lineEdit(), &QLineEdit::returnPressed, ui->btnToggleCore, &QPushButton::click);
@@ -653,6 +660,7 @@ void MainWindow::updateLinkStatus()
   const auto &link = m_coreProcess.link();
   const auto endpoint = link.endpoint();
   const bool automatic = Settings::thunderboltAuto();
+  ui->btnThunderboltPower->setVisible(automatic);
   ui->linkStatus->setVisible(automatic);
   QString text = link.active() ? link.status() : tr("Discovers paired Macs over Thunderbolt");
   if (automatic && link.active() && !endpoint.address.isEmpty()) {

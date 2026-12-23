@@ -211,6 +211,9 @@
           <item><widget class="QRadioButton" name="rbManual">
            <property name="text"><string>Manual</string></property>
           </widget></item>
+          <item><widget class="QPushButton" name="btnThunderboltPower">
+           <property name="text"><string>Power…</string></property>
+          </widget></item>
           <item><widget class="QLabel" name="linkStatus">
            <property name="textFormat"><enum>Qt::PlainText</enum></property>
            <property name="alignment"><set>Qt::AlignRight|Qt::AlignVCenter</set></property>

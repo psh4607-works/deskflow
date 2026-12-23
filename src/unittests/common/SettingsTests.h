@@ -25,6 +25,7 @@ private Q_SLOTS:
   void checkCleanComputerName();
   void checkCleanComputerName_LongName();
   void checkClearState();
+  void thunderboltPowerDefaults();
   void connectionMode();
 
 private:
