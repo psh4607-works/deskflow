@@ -16,6 +16,9 @@ class ClientProxyTests : public QObject
 
 private Q_SLOTS:
   void initTestCase();
+#ifdef Q_OS_MACOS
+  void swipeInfo();
+#endif
   void keyDown_data();
   void keyDown();
   void keyRepeat_data();

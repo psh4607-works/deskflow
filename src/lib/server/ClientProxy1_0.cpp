@@ -378,10 +378,10 @@ bool ClientProxy1_0::recvInfo()
   int16_t y;
   int16_t w;
   int16_t h;
-  int16_t dummy1;
+  int16_t warpZone;
   int16_t mx;
   int16_t my;
-  if (!ProtocolUtil::readf(getStream(), kMsgDInfo + 4, &x, &y, &w, &h, &dummy1, &mx, &my)) {
+  if (!ProtocolUtil::readf(getStream(), kMsgDInfo + 4, &x, &y, &w, &h, &warpZone, &mx, &my)) {
     return false;
   }
   LOG_DEBUG("received client \"%s\" info shape=%d,%d %dx%d at %d,%d", getName().c_str(), x, y, w, h, mx, my);
@@ -396,6 +396,9 @@ bool ClientProxy1_0::recvInfo()
   }
 
   // save
+#ifdef Q_OS_MACOS
+  m_swipeSettings = deskflow::mac::SwipeSettings::decode(warpZone);
+#endif
   m_info.m_x = x;
   m_info.m_y = y;
   m_info.m_w = w;

@@ -47,6 +47,7 @@ static_assert(sizeof(Contact) == 96);
 
 std::mutex inputMutex;
 Gesture gesture;
+SwipeSettings swipes;
 OSXInputTarget *receiver = nullptr;
 int fingers = 0;
 void *device = nullptr;
@@ -76,7 +77,7 @@ void onFrame(void *, Contact *contacts, int count, double time, int)
     frame.x /= fingers;
     frame.y /= fingers;
   }
-  const auto action = gesture.update(frame);
+  const auto action = gesture.update(frame, swipes);
   if (action != Action::None)
     receiver->sendShortcut(action);
 }
@@ -119,13 +120,21 @@ void RemoteInput::setTarget(OSXInputTarget *target)
 {
   std::lock_guard lock(inputMutex);
   receiver = target;
+  if (!target)
+    swipes = {};
   gesture = {};
   fingers = 0;
+}
+
+void RemoteInput::setSwipes(SwipeSettings settings)
+{
+  std::lock_guard lock(inputMutex);
+  swipes = settings;
 }
 
 bool RemoteInput::suppressScroll()
 {
   std::lock_guard lock(inputMutex);
-  return fingers >= 4;
+  return fingers >= 4 || (fingers == 3 && SwipeSettings::accepts(swipes.horizontal | swipes.vertical, fingers));
 }
 } // namespace deskflow::mac

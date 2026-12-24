@@ -8,6 +8,9 @@
 #pragma once
 
 #include "deskflow/IClient.h"
+#ifdef __APPLE__
+#include "platform/OSXSwipeSettings.h"
+#endif
 
 namespace deskflow {
 class IStream;
@@ -82,6 +85,16 @@ public:
   virtual void secureInputNotification(const std::string &app) const = 0;
   std::string getName() const override;
   virtual deskflow::IStream *getStream() const = 0;
+
+#ifdef __APPLE__
+  deskflow::mac::SwipeSettings swipeSettings() const
+  {
+    return m_swipeSettings;
+  }
+
+protected:
+  deskflow::mac::SwipeSettings m_swipeSettings;
+#endif
 
 private:
   std::string m_name;

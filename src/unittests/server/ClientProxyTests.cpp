@@ -15,6 +15,10 @@
 #include "server/ClientProxy1_7.h"
 #include "server/ClientProxy1_8.h"
 
+#ifdef Q_OS_MACOS
+#include "platform/OSXSwipeSettings.h"
+#endif
+#include <cstring>
 #include <memory>
 #include <string>
 #include <vector>
@@ -62,9 +66,14 @@ public:
   {
   }
 
-  uint32_t read(void *, uint32_t) override
+  QByteArray input;
+  uint32_t read(void *buffer, uint32_t size) override
   {
-    return 0;
+    auto count = qMin<qsizetype>(size, input.size());
+    if (buffer)
+      std::memcpy(buffer, input.constData(), count);
+    input.remove(0, count);
+    return count;
   }
 
   void flush() override
@@ -152,6 +161,33 @@ void ClientProxyTests::initTestCase()
   // the 1.8 constructor reads the keyboard layouts through AppUtil::instance()
   static TestAppUtil appUtil;
 }
+
+#ifdef Q_OS_MACOS
+void ClientProxyTests::swipeInfo()
+{
+  using deskflow::mac::SwipeSettings;
+  class InfoProxy : public ClientProxy1_0
+  {
+  public:
+    using ClientProxy1_0::ClientProxy1_0;
+    using ClientProxy1_0::parseHandshakeMessage;
+  };
+  MockEventQueue events;
+  auto *stream = new CapturingStream;
+  InfoProxy proxy("client", stream, &events);
+  stream->take();
+  stream->input = QByteArray::fromHex("0000 0000 0780 0438 53a9 0190 012c");
+  QVERIFY(proxy.parseHandshakeMessage(reinterpret_cast<const uint8_t *>("DINF")));
+  QCOMPARE(stream->take(), QByteArray("CIAK"));
+  QCOMPARE(proxy.swipeSettings().horizontal, SwipeSettings::three);
+  QCOMPARE(proxy.swipeSettings().vertical, SwipeSettings::four);
+  QCOMPARE(proxy.swipeSettings().encode(), 0x53a9);
+  QCOMPARE(SwipeSettings::decode(0), SwipeSettings{});
+  QCOMPARE(SwipeSettings::decode(5), SwipeSettings{});
+  for (int bits = 0; bits < 16; ++bits)
+    QCOMPARE(SwipeSettings::decode(0x53a0 | bits).encode(), 0x53a0 | bits);
+}
+#endif
 
 // These formats are frozen because shipped third-party clients parse them byte
 // for byte: Synergy 1.4 through 1.14.1 negotiate 1.4 through 1.7, Barrier and

@@ -965,7 +965,7 @@ extern const char *const kMsgDClipboard;
  * - `$2`: Top edge coordinate (2 bytes, signed)
  * - `$3`: Computer width in pixels (2 bytes, unsigned)
  * - `$4`: Computer height in pixels (2 bytes, unsigned)
- * - `$5`: Warp zone size (2 bytes, obsolete)
+ * - `$5`: Warp zone size (2 bytes, obsolete). Personal macOS builds use 0x53A0 | horizontal | (vertical << 2) for swipe settings.
  * - `$6`: Mouse X position (2 bytes, signed)
  * - `$7`: Mouse Y position (2 bytes, signed)
  *

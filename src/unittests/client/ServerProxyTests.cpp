@@ -10,6 +10,7 @@
 #include "base/IEventQueue.h"
 #include "client/Client.h"
 #include "client/ServerProxy.h"
+#include "common/Settings.h"
 #include "deskflow/AppUtil.h"
 #include "deskflow/ProtocolTypes.h"
 #include "io/IStream.h"
@@ -79,8 +80,10 @@ public:
     return static_cast<uint32_t>(bytesToRead);
   }
 
-  void write(const void *, uint32_t) override
+  QByteArray output;
+  void write(const void *bytes, uint32_t size) override
   {
+    output.append(static_cast<const char *>(bytes), size);
   }
 
   void flush() override
@@ -238,6 +241,7 @@ private:
 class TestServerProxy : public ServerProxy
 {
 public:
+  using ServerProxy::sendInfo;
   using ServerProxy::ServerProxy;
 
   bool parseHandshakeMessageReturnsDisconnect(const uint8_t *code)
@@ -273,6 +277,26 @@ void ServerProxyTests::initTestCase()
   (void)testAppUtil();
   m_log.setFilter(LogLevel::Level::Debug);
 }
+
+#ifdef Q_OS_MACOS
+void ServerProxyTests::sendSwipeInfo()
+{
+  RecordingEventQueue events;
+  FakeStream stream;
+  TestServerProxy proxy(undereferenceableClient(), &stream, &events);
+  ClientInfo info{};
+  info.m_w = 1920;
+  info.m_h = 1080;
+  info.m_mx = 400;
+  info.m_my = 300;
+  proxy.sendInfo(info);
+  QCOMPARE(stream.output.size(), 18);
+  QCOMPARE(stream.output.left(12), "DINF" + QByteArray::fromHex("0000 0000 0780 0438"));
+  QCOMPARE(stream.output.right(4), QByteArray::fromHex("0190 012c"));
+  const auto tag = stream.output.mid(12, 2).toHex().left(3);
+  QCOMPARE(tag, Settings::personalBuild() ? "53a" : "000");
+}
+#endif
 
 void ServerProxyTests::handleKeepAliveAlarm_timeout_queuesDisconnectRequest()
 {

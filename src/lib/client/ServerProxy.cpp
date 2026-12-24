@@ -8,6 +8,9 @@
 
 #include "client/ServerProxy.h"
 #include "common/Settings.h"
+#ifdef Q_OS_MACOS
+#include "platform/OSXSwipeSettings.h"
+#endif
 
 #include "base/IEventQueue.h"
 #include "base/Log.h"
@@ -392,7 +395,12 @@ void ServerProxy::flushCompressedMouse()
 void ServerProxy::sendInfo(const ClientInfo &info)
 {
   LOG_VERBOSE("sending info shape=%d,%d %dx%d", info.m_x, info.m_y, info.m_w, info.m_h);
-  ProtocolUtil::writef(m_stream, kMsgDInfo, info.m_x, info.m_y, info.m_w, info.m_h, 0, info.m_mx, info.m_my);
+  int warpZone = 0;
+#ifdef Q_OS_MACOS
+  if (Settings::personalBuild())
+    warpZone = deskflow::mac::SwipeSettings::current().encode();
+#endif
+  ProtocolUtil::writef(m_stream, kMsgDInfo, info.m_x, info.m_y, info.m_w, info.m_h, warpZone, info.m_mx, info.m_my);
 }
 
 KeyID ServerProxy::translateKey(KeyID id) const

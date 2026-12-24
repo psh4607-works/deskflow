@@ -124,6 +124,45 @@ private Q_SLOTS:
     QCOMPARE(left->x, 1439.);
   }
 
+  void swipePreferences()
+  {
+    QCOMPARE(SwipeSettings::axis(2, 2, true), SwipeSettings::four);
+    QCOMPARE(SwipeSettings::axis(2, 0, true), 0);
+    QCOMPARE(SwipeSettings::axis(2, 0, false), SwipeSettings::three);
+    QCOMPARE(SwipeSettings::axis(0, 0, false), 0);
+    QCOMPARE(SwipeSettings::axis(-1, -1, false), SwipeSettings::four);
+    QCOMPARE(SwipeSettings::axis(1, 0, false), 0);
+  }
+
+  void changingClientsRequiresFreshContact()
+  {
+    Gesture gesture;
+    const SwipeSettings three{SwipeSettings::three, SwipeSettings::three};
+    gesture.update({3, .5, .3});
+    QCOMPARE(gesture.update({3, .3, .3, 0, .1}, three), Action::None);
+    gesture.update({});
+    gesture.update({3, .5, .3}, three);
+    QCOMPARE(gesture.update({3, .3, .3, 0, .1}, three), Action::Next);
+  }
+
+  void remoteSwipeDirections()
+  {
+    Gesture gesture;
+    auto update = [&](Frame frame) { return gesture.update(frame, {SwipeSettings::three, SwipeSettings::four}); };
+    update({3, .5, .3});
+    QCOMPARE(update({3, .3, .3, 0, .15}), Action::Next);
+    QCOMPARE(update({4, .7, .3, 0, .18}), Action::None);
+    update({});
+    update({3, .5, .3});
+    QCOMPARE(update({3, .5, .5, 0, .15}), Action::None);
+    update({});
+    update({4, .5, .3});
+    QCOMPARE(update({4, .5, .5, 0, .15}), Action::Mission);
+    update({});
+    update({4, .5, .3});
+    QCOMPARE(update({4, .3, .3, 0, .15}), Action::None);
+  }
+
   void fastSwipeRecognition()
   {
     for (const auto action : {Action::Next, Action::Previous, Action::Mission, Action::Windows}) {

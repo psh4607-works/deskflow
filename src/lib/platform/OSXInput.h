@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include "OSXSwipeSettings.h"
 #include <CoreGraphics/CoreGraphics.h>
 #include <algorithm>
 #include <cmath>
@@ -52,12 +53,16 @@ struct Frame
 class Gesture
 {
 public:
-  Action update(Frame frame)
+  Action update(Frame frame, SwipeSettings swipes = {})
   {
     if (!frame.fingers) {
       *this = {};
       return Action::None;
     }
+    if (!m_start.fingers)
+      m_swipes = swipes;
+    if (m_swipes != swipes)
+      m_done = true;
     // A partial release must never start a second gesture.
     if (m_done || frame.fingers < m_start.fingers)
       return Action::None;
@@ -70,12 +75,14 @@ public:
     const double dy = frame.y - m_start.y;
     const double span = frame.span - m_start.span;
     const double elapsed = frame.time - m_start.time;
-    if (frame.fingers == 4 && elapsed < 1.2) {
+    if ((frame.fingers == 3 || frame.fingers == 4) && elapsed < 1.2) {
       const auto previous = m_previous;
       m_previous = frame;
-      if (swiped(dx, dy, previous.x - m_start.x, elapsed, .092))
+      if (SwipeSettings::accepts(swipes.horizontal, frame.fingers) &&
+          swiped(dx, dy, previous.x - m_start.x, elapsed, .092))
         return finish(dx < 0 ? Action::Next : Action::Previous);
-      if (swiped(dy, dx, previous.y - m_start.y, elapsed, .076))
+      if (SwipeSettings::accepts(swipes.vertical, frame.fingers) &&
+          swiped(dy, dx, previous.y - m_start.y, elapsed, .076))
         return finish(dy > 0 ? Action::Mission : Action::Windows);
     }
     if (frame.fingers == 2) {
@@ -105,6 +112,7 @@ private:
     return action;
   }
 
+  SwipeSettings m_swipes;
   Frame m_start;
   Frame m_previous;
   bool m_done = false;
@@ -117,6 +125,7 @@ public:
   static void start();
   static void stop();
   static bool suppressScroll();
+  static void setSwipes(SwipeSettings settings);
   static void setTarget(class OSXInputTarget *target);
 };
 

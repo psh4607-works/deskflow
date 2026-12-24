@@ -25,6 +25,11 @@
 #include "server/ClientProxyUnknown.h"
 #include "server/PrimaryClient.h"
 
+#ifdef Q_OS_MACOS
+#include "common/Settings.h"
+#include "platform/OSXInput.h"
+#endif
+
 #ifdef _WIN32
 #include <algorithm>
 #include <array>
@@ -463,6 +468,11 @@ void Server::switchComputer(BaseClientProxy *dst, int32_t x, int32_t y, bool for
       LOG_WARN("can't leave computer");
       return;
     }
+
+#ifdef Q_OS_MACOS
+    if (Settings::personalBuild())
+      deskflow::mac::RemoteInput::setSwipes(dst->swipeSettings());
+#endif
 
     // update the primary client's clipboards if we're leaving the
     // primary computer.
@@ -1151,6 +1161,10 @@ void Server::handleShapeChanged(BaseClientProxy *client)
 
   // update the mouse coordinates
   if (client == m_active) {
+#ifdef Q_OS_MACOS
+    if (Settings::personalBuild())
+      deskflow::mac::RemoteInput::setSwipes(client->swipeSettings());
+#endif
     m_x = x;
     m_y = y;
   }
