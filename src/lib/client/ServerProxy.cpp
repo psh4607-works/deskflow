@@ -229,6 +229,16 @@ ServerProxy::ConnectionResult ServerProxy::parseMessage(const uint8_t *code)
     mouseMove();
   }
 
+#ifdef Q_OS_MACOS
+  else if (m_swipeEnabled && memcmp(code, deskflow::mac::swipeMessage, 4) == 0) {
+    uint8_t phase = 0;
+    int16_t progress = 0;
+    if (!ProtocolUtil::readf(m_stream, deskflow::mac::swipeMessage + 4, &phase, &progress))
+      return Disconnect;
+    if (m_entered)
+      m_swipePlayer.play({static_cast<deskflow::mac::SwipePhase>(phase), progress});
+  }
+#endif
   else if (memcmp(code, kMsgDMouseRelMove, 4) == 0) {
     mouseRelativeMove();
   }
@@ -397,8 +407,12 @@ void ServerProxy::sendInfo(const ClientInfo &info)
   LOG_VERBOSE("sending info shape=%d,%d %dx%d", info.m_x, info.m_y, info.m_w, info.m_h);
   int warpZone = 0;
 #ifdef Q_OS_MACOS
-  if (Settings::personalBuild())
-    warpZone = deskflow::mac::SwipeSettings::current().encode();
+  if (Settings::personalBuild()) {
+    m_swipeEnabled = deskflow::mac::SwipePlayer::supported();
+    if (!m_swipeEnabled)
+      m_swipePlayer.cancel();
+    warpZone = deskflow::mac::SwipeSettings::current(m_swipeEnabled).encode();
+  }
 #endif
   ProtocolUtil::writef(m_stream, kMsgDInfo, info.m_x, info.m_y, info.m_w, info.m_h, warpZone, info.m_mx, info.m_my);
 }
@@ -526,6 +540,10 @@ void ServerProxy::enter()
   m_seqNum = seqNum;
 
   // forward
+#ifdef Q_OS_MACOS
+  m_swipePlayer.cancel();
+  m_entered = true;
+#endif
   m_client->enter(x, y, seqNum, static_cast<KeyModifierMask>(mask), false);
 }
 
@@ -538,6 +556,10 @@ void ServerProxy::leave()
   flushCompressedMouse();
 
   // forward
+#ifdef Q_OS_MACOS
+  m_entered = false;
+  m_swipePlayer.cancel();
+#endif
   m_client->leave();
 }
 

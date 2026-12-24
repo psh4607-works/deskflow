@@ -13,6 +13,7 @@
 #include "common/Settings.h"
 #include "deskflow/AppUtil.h"
 #include "deskflow/ProtocolTypes.h"
+#include "deskflow/ProtocolUtil.h"
 #include "io/IStream.h"
 
 #include <QTest>
@@ -279,6 +280,20 @@ void ServerProxyTests::initTestCase()
 }
 
 #ifdef Q_OS_MACOS
+void ServerProxyTests::signedSwipeProgress()
+{
+  using namespace deskflow::mac;
+  FakeStream stream;
+  ProtocolUtil::writef(&stream, swipeMessage, static_cast<int>(SwipePhase::Change), -2500);
+  QCOMPARE(stream.output, "DSWP" + QByteArray::fromHex("02 f63c"));
+  stream.push(stream.output.mid(4).toStdString());
+  uint8_t phase = 0;
+  int16_t progress = 0;
+  QVERIFY(ProtocolUtil::readf(&stream, swipeMessage + 4, &phase, &progress));
+  QCOMPARE(phase, 2);
+  QCOMPARE(progress, -2500);
+}
+
 void ServerProxyTests::sendSwipeInfo()
 {
   RecordingEventQueue events;
@@ -294,7 +309,8 @@ void ServerProxyTests::sendSwipeInfo()
   QCOMPARE(stream.output.left(12), "DINF" + QByteArray::fromHex("0000 0000 0780 0438"));
   QCOMPARE(stream.output.right(4), QByteArray::fromHex("0190 012c"));
   const auto tag = stream.output.mid(12, 2).toHex().left(3);
-  QCOMPARE(tag, Settings::personalBuild() ? "53a" : "000");
+  const auto expected = deskflow::mac::SwipePlayer::supported() ? "53b" : "53a";
+  QCOMPARE(tag, Settings::personalBuild() ? expected : "000");
 }
 #endif
 

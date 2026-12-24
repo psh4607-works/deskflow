@@ -184,8 +184,12 @@ void ClientProxyTests::swipeInfo()
   QCOMPARE(proxy.swipeSettings().encode(), 0x53a9);
   QCOMPARE(SwipeSettings::decode(0), SwipeSettings{});
   QCOMPARE(SwipeSettings::decode(5), SwipeSettings{});
-  for (int bits = 0; bits < 16; ++bits)
+  for (int bits = 0; bits < 16; ++bits) {
+    QVERIFY(!SwipeSettings::decode(0x53a0 | bits).continuous);
     QCOMPARE(SwipeSettings::decode(0x53a0 | bits).encode(), 0x53a0 | bits);
+    QVERIFY(SwipeSettings::decode(0x53b0 | bits).continuous);
+    QCOMPARE(SwipeSettings::decode(0x53b0 | bits).encode(), 0x53b0 | bits);
+  }
 }
 #endif
 

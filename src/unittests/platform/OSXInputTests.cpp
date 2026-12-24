@@ -2,6 +2,7 @@
 
 #include "platform/OSXCursorDiagnostics.h"
 #include "platform/OSXInput.h"
+#include "platform/OSXSwipePlayer.h"
 
 #include <QTemporaryDir>
 #include <QTest>
@@ -122,6 +123,72 @@ private Q_SLOTS:
     const auto left = parkingPoint(screen, CGRectMake(-300, -800, 100, 700), {-280, -500});
     QVERIFY(left);
     QCOMPARE(left->x, 1439.);
+  }
+
+  void continuousHorizontalSwipe()
+  {
+    Gesture gesture;
+    const auto settings = SwipeSettings::decode(0x53ba);
+    gesture.update({4, .5, .5, 0, 0}, settings);
+    QCOMPARE(gesture.update({4, .38, .5, 0, .3}, settings), Action::None);
+    auto swipe = gesture.takeSwipe();
+    QVERIFY(swipe);
+    QCOMPARE(swipe->phase, SwipePhase::Begin);
+    QVERIFY(swipe->progress < -5000);
+    gesture.update({4, .38, .5, 0, 2}, settings);
+    QVERIFY(!gesture.takeSwipe());
+    gesture.update({4, .445, .5, 0, 3}, settings);
+    swipe = gesture.takeSwipe();
+    QVERIFY(swipe);
+    QCOMPARE(swipe->phase, SwipePhase::Change);
+    QCOMPARE(swipe->progress, -2500);
+    gesture.update({3, .1, .5, 0, 3.1}, settings);
+    swipe = gesture.takeSwipe();
+    QVERIFY(swipe);
+    QCOMPARE(swipe->phase, SwipePhase::Cancel);
+    gesture.update({}, settings);
+    QVERIFY(!gesture.takeSwipe());
+  }
+
+  void slowReleaseAndInterruption()
+  {
+    const SwipeSettings settings{SwipeSettings::three, SwipeSettings::four, true};
+    for (const int direction : {-1, 1}) {
+      Gesture gesture;
+      gesture.update({3, .5, .5}, settings);
+      gesture.update({3, .5 + direction * .04, .5, 0, 2}, settings);
+      QVERIFY(gesture.takeSwipe());
+      auto interrupted = gesture;
+      interrupted.update({3, .7, .5}, {});
+      auto cancel = interrupted.takeSwipe();
+      QVERIFY(cancel);
+      QCOMPARE(cancel->phase, SwipePhase::Cancel);
+      gesture.update({3, .5 + direction * .14, .5, 0, 4}, settings);
+      gesture.update({0, 0, 0, 0, 5}, settings);
+      const auto end = gesture.takeSwipe();
+      QVERIFY(end);
+      QCOMPARE(end->phase, SwipePhase::End);
+      QCOMPARE(end->progress, direction * Swipe::scale);
+    }
+    Gesture vertical;
+    vertical.update({4, .5, .5}, settings);
+    QCOMPARE(vertical.update({4, .51, .65, 0, .2}, settings), Action::Mission);
+    QVERIFY(!vertical.takeSwipe());
+  }
+
+  void dockGestureSerialization()
+  {
+    if (__builtin_available(macOS 27.0, *)) {
+      for (auto phase : {SwipePhase::Begin, SwipePhase::Change, SwipePhase::Cancel, SwipePhase::End}) {
+        const double progress = phase == SwipePhase::Change ? -.25 : phase == SwipePhase::End ? -1 : 0;
+        auto event = SwipePlayer::createEvent(phase, progress);
+        QVERIFY(event);
+        QCOMPARE(static_cast<int>(CGEventGetType(event)), 30);
+        QCOMPARE(CGEventGetIntegerValueField(event, static_cast<CGEventField>(132)), static_cast<int>(phase));
+        QCOMPARE(CGEventGetDoubleValueField(event, static_cast<CGEventField>(124)), progress);
+        CFRelease(event);
+      }
+    }
   }
 
   void swipePreferences()

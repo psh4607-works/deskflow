@@ -13,6 +13,10 @@
 #include "deskflow/ClipboardTypes.h"
 #include "deskflow/KeyTypes.h"
 
+#ifdef Q_OS_MACOS
+#include "platform/OSXSwipePlayer.h"
+#endif
+
 class Client;
 class ClientInfo;
 class EventQueueTimer;
@@ -113,6 +117,11 @@ private:
   Client *m_client = nullptr;
   deskflow::IStream *m_stream = nullptr;
 
+#ifdef Q_OS_MACOS
+  deskflow::mac::SwipePlayer m_swipePlayer;
+  bool m_swipeEnabled = false;
+  bool m_entered = false;
+#endif
   uint32_t m_seqNum = 0;
 
   bool m_compressMouse = false;

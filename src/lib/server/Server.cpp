@@ -28,6 +28,7 @@
 #ifdef Q_OS_MACOS
 #include "common/Settings.h"
 #include "platform/OSXInput.h"
+#include "deskflow/ProtocolUtil.h"
 #endif
 
 #ifdef _WIN32
@@ -92,6 +93,14 @@ Server::Server(ServerConfig &config, PrimaryClient *primaryClient, deskflow::Com
       EventTypes::PrimaryComputerMotionOnSecondary, m_primaryClient->getEventTarget(),
       [this](const auto &e) { handleMotionSecondaryEvent(e); }
   );
+#ifdef Q_OS_MACOS
+  m_events->addHandler(EventTypes::PrimaryComputerSwipe, m_primaryClient->getEventTarget(), [this](const Event &event) {
+    if (!Settings::personalBuild() || !m_active || m_active == m_primaryClient || !m_active->swipeSettings().continuous)
+      return;
+    const auto swipe = static_cast<const deskflow::mac::SwipeEvent *>(event.getDataObject())->swipe;
+    ProtocolUtil::writef(m_active->getStream(), deskflow::mac::swipeMessage, static_cast<int>(swipe.phase), swipe.progress);
+  });
+#endif
   m_events->addHandler(EventTypes::PrimaryComputerWheel, m_primaryClient->getEventTarget(), [this](const auto &e) {
     handleWheelEvent(e);
   });
@@ -165,6 +174,9 @@ Server::~Server()
   m_events->removeHandler(PrimaryComputerButtonDown, m_inputFilter);
   m_events->removeHandler(PrimaryComputerButtonUp, m_inputFilter);
   m_events->removeHandler(PrimaryComputerMotionOnPrimary, m_primaryClient->getEventTarget());
+#ifdef Q_OS_MACOS
+  m_events->removeHandler(PrimaryComputerSwipe, m_primaryClient->getEventTarget());
+#endif
   m_events->removeHandler(PrimaryComputerMotionOnSecondary, m_primaryClient->getEventTarget());
   m_events->removeHandler(PrimaryComputerWheel, m_primaryClient->getEventTarget());
   m_events->removeHandler(PrimaryScreenSaverActivated, m_primaryClient->getEventTarget());

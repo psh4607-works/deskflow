@@ -7,6 +7,7 @@
  */
 
 #include "platform/OSXComputer.h"
+#include "platform/OSXSwipePlayer.h"
 
 #include "arch/Arch.h"
 #include "arch/ArchException.h"
@@ -781,6 +782,8 @@ void OSXComputer::enable()
       });
       dispatch_semaphore_wait(sem, DISPATCH_TIME_FOREVER);
       dispatch_release(sem);
+      if (!m_isPrimary && Settings::personalBuild())
+        m_cursorDiagnostics.record(deskflow::mac::SwipePlayer::supported() ? "swipe-continuous" : "swipe-shortcut");
       m_cursorDiagnostics.record(CGEventTapIsEnabled(m_eventTapPort) ? "tap-enabled" : "tap-inactive");
     } else {
       m_cursorDiagnostics.record("tap-source-failed");
@@ -1145,6 +1148,16 @@ void OSXComputer::displayReconfigurationCallback(
       LOG_ERR("failed to update computer shape during display reconfiguration");
     }
   }
+}
+
+void OSXComputer::sendSwipe(deskflow::mac::Swipe swipe)
+{
+  constexpr auto modifiers =
+      kCGEventFlagMaskCommand | kCGEventFlagMaskControl | kCGEventFlagMaskAlternate | kCGEventFlagMaskShift;
+  if (swipe.phase == deskflow::mac::SwipePhase::Begin &&
+      (CGEventSourceFlagsState(kCGEventSourceStateHIDSystemState) & modifiers))
+    return;
+  m_events->addEvent(Event(EventTypes::PrimaryComputerSwipe, getEventTarget(), new deskflow::mac::SwipeEvent(swipe)));
 }
 
 void OSXComputer::sendShortcut(deskflow::mac::Action action)

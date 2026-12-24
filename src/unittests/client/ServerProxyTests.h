@@ -18,6 +18,7 @@ private Q_SLOTS:
   void initTestCase();
 #ifdef Q_OS_MACOS
   void sendSwipeInfo();
+  void signedSwipeProgress();
 #endif
   void handleKeepAliveAlarm_timeout_queuesDisconnectRequest();
   void handleData_incompleteMessage_queuesDisconnectRequest();

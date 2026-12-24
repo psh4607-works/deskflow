@@ -125,6 +125,7 @@ private:
 
   void constructMouseButtonEventMap();
 
+  void sendSwipe(deskflow::mac::Swipe swipe) override;
   void sendShortcut(deskflow::mac::Action action) override;
   bool onKey(CGEventRef event);
 

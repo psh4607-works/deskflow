@@ -180,6 +180,7 @@ enum class EventTypes : uint32_t
       Event data is a pointer to MotionInfo, the values are relative motion deltas.
   */
   PrimaryComputerMotionOnSecondary,
+  PrimaryComputerSwipe,
 
   /// This event is sent when mouse wheel is rotated. Event data is a pointer to WheelInfo.
   PrimaryComputerWheel,

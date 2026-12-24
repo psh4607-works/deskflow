@@ -5,6 +5,23 @@
 
 namespace deskflow::mac {
 
+inline constexpr char swipeMessage[] = "DSWP%1i%2i";
+
+enum class SwipePhase : uint8_t
+{
+  Begin = 1,
+  Change = 2,
+  End = 4,
+  Cancel = 8
+};
+
+struct Swipe
+{
+  SwipePhase phase;
+  int16_t progress;
+  static constexpr int scale = 10000;
+};
+
 // The two low bits of each axis select three and four fingers independently.
 struct SwipeSettings
 {
@@ -12,6 +29,7 @@ struct SwipeSettings
   static constexpr int four = 2;
   int horizontal = four;
   int vertical = four;
+  bool continuous = false;
 
   static int axis(int threeFinger, int fourFinger, bool drag)
   {
@@ -21,7 +39,7 @@ struct SwipeSettings
     return (!drag && threeFinger == 2 ? three : 0) | (fourFinger == 2 ? four : 0);
   }
 
-  static SwipeSettings current()
+  static SwipeSettings current(bool continuous = false)
   {
     const auto domain = CFSTR("com.apple.AppleMultitouchTrackpad");
     const auto value = [domain](CFStringRef key) {
@@ -38,7 +56,8 @@ struct SwipeSettings
         axis(
             value(CFSTR("TrackpadThreeFingerVertSwipeGesture")), value(CFSTR("TrackpadFourFingerVertSwipeGesture")),
             drag
-        )
+        ),
+        continuous
     };
   }
 
@@ -46,13 +65,14 @@ struct SwipeSettings
   static constexpr int tag = 0x53a0;
   int encode() const
   {
-    return tag | horizontal | (vertical << 2);
+    return (continuous ? tag + 0x10 : tag) | horizontal | (vertical << 2);
   }
   static SwipeSettings decode(int value)
   {
-    if ((value & 0xfff0) != tag)
+    const bool continuous = (value & 0xfff0) == tag + 0x10;
+    if (!continuous && (value & 0xfff0) != tag)
       return {};
-    return {value & 3, (value >> 2) & 3};
+    return {value & 3, (value >> 2) & 3, continuous};
   }
 
   bool operator==(const SwipeSettings &) const = default;

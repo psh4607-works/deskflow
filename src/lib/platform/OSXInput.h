@@ -3,10 +3,12 @@
 #pragma once
 
 #include "OSXSwipeSettings.h"
+#include "base/Event.h"
 #include <CoreGraphics/CoreGraphics.h>
 #include <algorithm>
 #include <cmath>
 #include <optional>
+#include <utility>
 
 namespace deskflow::mac {
 
@@ -50,11 +52,35 @@ struct Frame
   double time = 0;
 };
 
+struct SwipeEvent : EventData
+{
+  explicit SwipeEvent(Swipe value) : swipe(value)
+  {
+  }
+  Swipe swipe;
+};
+
 class Gesture
 {
 public:
+  std::optional<Swipe> takeSwipe()
+  {
+    return std::exchange(m_pending, std::nullopt);
+  }
+
   Action update(Frame frame, SwipeSettings swipes = {})
   {
+    m_pending.reset();
+    if (m_tracking && (frame.fingers != m_start.fingers || swipes != m_swipes)) {
+      const double distance = std::abs(m_progress);
+      const bool flick = frame.time - m_start.time <= .16 && distance >= .26 && m_outward;
+      const bool complete = frame.fingers < m_start.fingers && swipes == m_swipes && (distance >= .5 || flick);
+      const int16_t destination = complete ? (m_progress < 0 ? -Swipe::scale : Swipe::scale) : 0;
+      *this = {};
+      m_done = frame.fingers != 0;
+      m_pending = Swipe{complete ? SwipePhase::End : SwipePhase::Cancel, destination};
+      return Action::None;
+    }
     if (!frame.fingers) {
       *this = {};
       return Action::None;
@@ -75,10 +101,24 @@ public:
     const double dy = frame.y - m_start.y;
     const double span = frame.span - m_start.span;
     const double elapsed = frame.time - m_start.time;
+    if (swipes.continuous && SwipeSettings::accepts(swipes.horizontal, frame.fingers) &&
+        (m_tracking || (std::abs(dx) >= .023 && std::abs(dx) > 1.5 * std::abs(dy)))) {
+      const double progress = std::clamp(dx / .22, -1., 1.);
+      if (!m_tracking || std::abs(progress - m_progress) >= .002) {
+        m_pending = Swipe{
+            m_tracking ? SwipePhase::Change : SwipePhase::Begin,
+            static_cast<int16_t>(std::round(progress * Swipe::scale))
+        };
+        m_outward = std::abs(progress) > std::abs(m_progress) && progress * m_progress >= 0;
+        m_progress = progress;
+        m_tracking = true;
+      }
+      return Action::None;
+    }
     if ((frame.fingers == 3 || frame.fingers == 4) && elapsed < 1.2) {
       const auto previous = m_previous;
       m_previous = frame;
-      if (SwipeSettings::accepts(swipes.horizontal, frame.fingers) &&
+      if (!swipes.continuous && SwipeSettings::accepts(swipes.horizontal, frame.fingers) &&
           swiped(dx, dy, previous.x - m_start.x, elapsed, .092))
         return finish(dx < 0 ? Action::Next : Action::Previous);
       if (SwipeSettings::accepts(swipes.vertical, frame.fingers) &&
@@ -112,6 +152,10 @@ private:
     return action;
   }
 
+  std::optional<Swipe> m_pending;
+  double m_progress = 0;
+  bool m_tracking = false;
+  bool m_outward = false;
   SwipeSettings m_swipes;
   Frame m_start;
   Frame m_previous;
@@ -132,6 +176,7 @@ public:
 class OSXInputTarget
 {
 public:
+  virtual void sendSwipe(Swipe swipe) = 0;
   virtual void sendShortcut(Action action) = 0;
   virtual ~OSXInputTarget() = default;
 };

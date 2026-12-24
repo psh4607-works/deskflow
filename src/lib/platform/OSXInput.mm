@@ -78,6 +78,8 @@ void onFrame(void *, Contact *contacts, int count, double time, int)
     frame.y /= fingers;
   }
   const auto action = gesture.update(frame, swipes);
+  if (auto swipe = gesture.takeSwipe())
+    receiver->sendSwipe(*swipe);
   if (action != Action::None)
     receiver->sendShortcut(action);
 }
