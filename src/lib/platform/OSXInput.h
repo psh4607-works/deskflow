@@ -73,7 +73,8 @@ public:
     m_pending.reset();
     if (m_tracking && (frame.fingers != m_start.fingers || swipes != m_swipes)) {
       const double distance = std::abs(m_progress);
-      const bool flick = frame.time - m_start.time <= .16 && distance >= .26 && m_outward;
+      const double age = frame.time - m_previous.time;
+      const bool flick = age >= 0 && age <= .08 && distance >= .13 && m_fastOutward;
       const bool complete = frame.fingers < m_start.fingers && swipes == m_swipes && (distance >= .5 || flick);
       const int16_t destination = complete ? (m_progress < 0 ? -Swipe::scale : Swipe::scale) : 0;
       *this = {};
@@ -103,13 +104,21 @@ public:
     const double elapsed = frame.time - m_start.time;
     if (swipes.continuous && SwipeSettings::accepts(swipes.horizontal, frame.fingers) &&
         (m_tracking || (std::abs(dx) >= .023 && std::abs(dx) > 1.5 * std::abs(dy)))) {
-      const double progress = std::clamp(dx / .22, -1., 1.);
-      if (!m_tracking || std::abs(progress - m_progress) >= .002) {
+      // Preserve the initial sensitivity: 22% of the pad moves half a Space.
+      constexpr double fullTravel = .44;
+      const double progress = std::clamp(dx / fullTravel, -1., 1.);
+      // Discard travel beyond the edge so reversal takes effect immediately.
+      if (std::abs(dx) > fullTravel)
+        m_start.x = frame.x - progress * fullTravel;
+      if (!m_tracking || std::abs(progress - m_progress) >= .001) {
         m_pending = Swipe{
             m_tracking ? SwipePhase::Change : SwipePhase::Begin,
             static_cast<int16_t>(std::round(progress * Swipe::scale))
         };
-        m_outward = std::abs(progress) > std::abs(m_progress) && progress * m_progress >= 0;
+        const double interval = frame.time - m_previous.time;
+        const double advance = std::abs(progress) - std::abs(m_progress);
+        m_fastOutward = interval > 0 && advance >= .8 * interval && progress * m_progress >= 0;
+        m_previous = frame;
         m_progress = progress;
         m_tracking = true;
       }
@@ -155,7 +164,7 @@ private:
   std::optional<Swipe> m_pending;
   double m_progress = 0;
   bool m_tracking = false;
-  bool m_outward = false;
+  bool m_fastOutward = false;
   SwipeSettings m_swipes;
   Frame m_start;
   Frame m_previous;

@@ -101,7 +101,9 @@ public:
     if (!m_active)
       return;
     if (swipe.phase == Begin || swipe.phase == Change) {
-      if (!post(Change, static_cast<double>(swipe.progress) / Swipe::scale))
+      // Dock measures displacement in half-Spaces. End uses a signed direction.
+      constexpr double fullSpace = 2.;
+      if (!post(Change, fullSpace * swipe.progress / Swipe::scale))
         cancel();
     } else if (swipe.phase == End && (swipe.progress == Swipe::scale || swipe.progress == -Swipe::scale)) {
       if (post(End, swipe.progress > 0 ? 1 : -1))

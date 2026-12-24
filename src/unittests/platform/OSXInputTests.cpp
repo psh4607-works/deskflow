@@ -134,20 +134,74 @@ private Q_SLOTS:
     auto swipe = gesture.takeSwipe();
     QVERIFY(swipe);
     QCOMPARE(swipe->phase, SwipePhase::Begin);
-    QVERIFY(swipe->progress < -5000);
+    QCOMPARE(swipe->progress, -2727);
     gesture.update({4, .38, .5, 0, 2}, settings);
     QVERIFY(!gesture.takeSwipe());
     gesture.update({4, .445, .5, 0, 3}, settings);
     swipe = gesture.takeSwipe();
     QVERIFY(swipe);
     QCOMPARE(swipe->phase, SwipePhase::Change);
-    QCOMPARE(swipe->progress, -2500);
+    QCOMPARE(swipe->progress, -1250);
     gesture.update({3, .1, .5, 0, 3.1}, settings);
     swipe = gesture.takeSwipe();
     QVERIFY(swipe);
     QCOMPARE(swipe->phase, SwipePhase::Cancel);
     gesture.update({}, settings);
     QVERIFY(!gesture.takeSwipe());
+  }
+
+  void fullWidthSwipeAndReverse()
+  {
+    const SwipeSettings settings{SwipeSettings::four, SwipeSettings::four, true};
+    for (const int direction : {-1, 1}) {
+      Gesture gesture;
+      gesture.update({4, .5, .5}, settings);
+      double time = 0;
+      for (int step : {2, 3, 4, 3, 2, 1, 0}) {
+        time += .3;
+        gesture.update({4, .5 + direction * step * .11, .5, 0, time}, settings);
+        const auto swipe = gesture.takeSwipe();
+        QVERIFY(swipe);
+        QCOMPARE(swipe->progress, direction * step * 2500);
+        time += .7;
+        gesture.update({4, .5 + direction * step * .11, .5, 0, time}, settings);
+        QVERIFY(!gesture.takeSwipe());
+      }
+      gesture.update({0, 0, 0, 0, time + .1}, settings);
+      const auto release = gesture.takeSwipe();
+      QVERIFY(release);
+      QCOMPARE(release->phase, SwipePhase::Cancel);
+    }
+  }
+
+  void reverseFromEdge()
+  {
+    Gesture gesture;
+    const SwipeSettings settings{SwipeSettings::four, SwipeSettings::four, true};
+    gesture.update({4, .2, .5}, settings);
+    gesture.update({4, .8, .5, 0, 1}, settings);
+    const auto edge = gesture.takeSwipe();
+    QVERIFY(edge);
+    QCOMPARE(edge->progress, Swipe::scale);
+    gesture.update({4, .789, .5, 0, 1.1}, settings);
+    const auto reverse = gesture.takeSwipe();
+    QVERIFY(reverse);
+    QCOMPARE(reverse->progress, 9750);
+  }
+
+  void swipeReleaseSpeed()
+  {
+    const SwipeSettings settings{SwipeSettings::four, SwipeSettings::four, true};
+    for (bool hold : {true, false}) {
+      Gesture gesture;
+      gesture.update({4, .5, .5}, settings);
+      gesture.update({4, .46, .5, 0, 1}, settings);
+      gesture.update({4, .42, .5, 0, 1.05}, settings);
+      gesture.update({0, 0, 0, 0, hold ? 2. : 1.06}, settings);
+      const auto release = gesture.takeSwipe();
+      QVERIFY(release);
+      QCOMPARE(release->phase, hold ? SwipePhase::Cancel : SwipePhase::End);
+    }
   }
 
   void slowReleaseAndInterruption()
@@ -163,7 +217,7 @@ private Q_SLOTS:
       auto cancel = interrupted.takeSwipe();
       QVERIFY(cancel);
       QCOMPARE(cancel->phase, SwipePhase::Cancel);
-      gesture.update({3, .5 + direction * .14, .5, 0, 4}, settings);
+      gesture.update({3, .5 + direction * .24, .5, 0, 4}, settings);
       gesture.update({0, 0, 0, 0, 5}, settings);
       const auto end = gesture.takeSwipe();
       QVERIFY(end);
@@ -180,7 +234,7 @@ private Q_SLOTS:
   {
     if (__builtin_available(macOS 27.0, *)) {
       for (auto phase : {SwipePhase::Begin, SwipePhase::Change, SwipePhase::Cancel, SwipePhase::End}) {
-        const double progress = phase == SwipePhase::Change ? -.25 : phase == SwipePhase::End ? -1 : 0;
+        const double progress = phase == SwipePhase::Change ? -2. : phase == SwipePhase::End ? -1 : 0;
         auto event = SwipePlayer::createEvent(phase, progress);
         QVERIFY(event);
         QCOMPARE(static_cast<int>(CGEventGetType(event)), 30);
