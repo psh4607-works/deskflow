@@ -63,6 +63,7 @@ public:
       return Action::None;
     if (frame.fingers != m_start.fingers) {
       m_start = frame;
+      m_previous = frame;
       return Action::None;
     }
     const double dx = frame.x - m_start.x;
@@ -70,9 +71,11 @@ public:
     const double span = frame.span - m_start.span;
     const double elapsed = frame.time - m_start.time;
     if (frame.fingers == 4 && elapsed < 1.2) {
-      if (std::abs(dx) > .092 && std::abs(dx) > 1.4 * std::abs(dy))
+      const auto previous = m_previous;
+      m_previous = frame;
+      if (swiped(dx, dy, previous.x - m_start.x, elapsed, .092))
         return finish(dx < 0 ? Action::Next : Action::Previous);
-      if (std::abs(dy) > .076 && std::abs(dy) > 1.4 * std::abs(dx))
+      if (swiped(dy, dx, previous.y - m_start.y, elapsed, .076))
         return finish(dy > 0 ? Action::Mission : Action::Windows);
     }
     if (frame.fingers == 2) {
@@ -85,6 +88,17 @@ public:
   }
 
 private:
+  static bool swiped(double delta, double cross, double previous, double elapsed, double threshold)
+  {
+    const auto distance = std::abs(delta);
+    if (distance > threshold && distance > 1.4 * std::abs(cross))
+      return true;
+
+    // Commit early only when consecutive samples show clear progress along one axis.
+    return elapsed > 0 && elapsed <= .12 && distance > .6 * threshold && distance > 2 * std::abs(cross) &&
+           previous * delta > 0 && std::abs(previous) >= .25 * threshold && distance > std::abs(previous);
+  }
+
   Action finish(Action action)
   {
     m_done = true;
@@ -92,6 +106,7 @@ private:
   }
 
   Frame m_start;
+  Frame m_previous;
   bool m_done = false;
 };
 

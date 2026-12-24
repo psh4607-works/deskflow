@@ -124,6 +124,44 @@ private Q_SLOTS:
     QCOMPARE(left->x, 1439.);
   }
 
+  void fastSwipeRecognition()
+  {
+    for (const auto action : {Action::Next, Action::Previous, Action::Mission, Action::Windows}) {
+      const bool horizontal = action == Action::Next || action == Action::Previous;
+      const double direction = action == Action::Next || action == Action::Windows ? -1. : 1.;
+      Gesture gesture;
+      int first = -1;
+      for (int i = 0; i <= 24; ++i) {
+        const double time = i / 120.;
+        const double distance = direction * time;
+        const auto result =
+            gesture.update({4, .5 + (horizontal ? distance : 0), .3 + (horizontal ? 0 : distance * .65), 0, time});
+        if (result != Action::None) {
+          QCOMPARE(result, action);
+          QCOMPARE(first, -1);
+          first = i;
+        }
+      }
+      QVERIFY(first > 0);
+      QVERIFY2(first <= (horizontal ? 8 : 9), qPrintable(QString("first frame: %1").arg(first)));
+    }
+  }
+
+  void ignoreUncertainSwipes()
+  {
+    for (int count : {3, 4}) {
+      Gesture gesture;
+      gesture.update({count, .5, .3});
+      QCOMPARE(gesture.update({count, .52, .31, 0, .02}), Action::None);
+      QCOMPARE(gesture.update({count, .57, .36, 0, .06}), Action::None);
+      QCOMPARE(gesture.update({count, .57, .3, 0, .4}), Action::None);
+      if (count == 3)
+        QCOMPARE(gesture.update({count, .75, .3, 0, .5}), Action::None);
+      else
+        QCOMPARE(gesture.update({count, .61, .3, 0, .5}), Action::Previous);
+    }
+  }
+
   void oneActionPerContactSequence()
   {
     Gesture gesture;
