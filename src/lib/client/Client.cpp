@@ -541,6 +541,9 @@ void Client::cleanupConnection()
 void Client::cleanupComputer()
 {
   if (m_server != nullptr) {
+#ifdef Q_OS_MACOS
+    m_server->stopSwipeInput();
+#endif
     if (m_ready) {
       m_computer->disable();
       m_ready = false;

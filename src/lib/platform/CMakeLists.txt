@@ -97,6 +97,7 @@ elseif(APPLE)
     OSXCursorDiagnostics.h
     OSXCursorDiagnostics.mm
     OSXSwipePlayer.h
+    OSXSwipeSession.h
     OSXSwipeSettings.h
     OSXInput.h
     OSXInput.mm

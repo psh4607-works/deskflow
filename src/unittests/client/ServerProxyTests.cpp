@@ -280,6 +280,104 @@ void ServerProxyTests::initTestCase()
 }
 
 #ifdef Q_OS_MACOS
+namespace {
+struct SwipeFixture
+{
+  using Phase = deskflow::mac::SwipePhase;
+  RecordingEventQueue events;
+  deskflow::mac::SwipeSession::Clock::time_point now{};
+  std::vector<Phase> posted;
+  QByteArray reason;
+  bool failEnd = false;
+  deskflow::mac::SwipeSession session{
+      events, [this](const char *message) { reason = message; },
+      [this](Phase phase, double) {
+        posted.push_back(phase);
+        return !(failEnd && phase == Phase::End);
+      },
+      [this] { return now; }
+  };
+
+  bool fireTimer()
+  {
+    return events.dispatchEvent(Event(EventTypes::Timer, events.timer()));
+  }
+};
+} // namespace
+
+void ServerProxyTests::swipeTimeoutAndRecovery()
+{
+  using enum deskflow::mac::SwipePhase;
+  SwipeFixture f;
+  f.session.play({Begin, -2500});
+  for (int second = 1; second <= 12; ++second) {
+    f.now += std::chrono::seconds(1);
+    f.session.play({Change, -2500});
+    if (second % 5 == 0)
+      QVERIFY(f.fireTimer());
+  }
+  QCOMPARE(f.posted.size(), 2u);
+  f.now += std::chrono::seconds(5);
+  QVERIFY(f.fireTimer());
+  QCOMPARE(f.reason, "swipe-timeout");
+  QCOMPARE(f.posted.back(), Cancel);
+  QVERIFY(!f.fireTimer());
+  f.session.play({Change, -7000});
+  f.session.play({End, -10000});
+  QCOMPARE(f.posted.size(), 3u);
+  f.session.play({Begin, 5000});
+  f.session.play({End, 10000});
+  QCOMPARE(f.posted.back(), End);
+  QVERIFY(!f.fireTimer());
+}
+
+void ServerProxyTests::swipeCleanupIsIdempotent()
+{
+  using enum deskflow::mac::SwipePhase;
+  SwipeFixture f;
+  f.session.play({Begin, 2000});
+  f.session.play({Begin, -2000});
+  QCOMPARE(f.posted.size(), 5u);
+  QCOMPARE(f.posted.at(2), Cancel);
+  f.session.cancel("swipe-leave");
+  f.session.cancel("swipe-disconnect");
+  QCOMPARE(f.reason, "swipe-leave");
+  QCOMPARE(f.posted.size(), 6u);
+  QVERIFY(!f.fireTimer());
+  {
+    deskflow::mac::SwipeSession next{
+        f.events, [&f](const char *message) { f.reason = message; },
+        [&f](auto phase, double) {
+          f.posted.push_back(phase);
+          return true;
+        }
+    };
+    next.play({Begin, 2500});
+  }
+  QCOMPARE(f.posted.back(), Cancel);
+  QCOMPARE(f.reason, "swipe-disconnect");
+  QVERIFY(!f.fireTimer());
+}
+
+void ServerProxyTests::swipeRejectsLateAndInvalidEvents()
+{
+  using enum deskflow::mac::SwipePhase;
+  SwipeFixture f;
+  f.session.play({Begin, 2000});
+  f.now += std::chrono::seconds(6);
+  f.session.play({End, 10000});
+  QCOMPARE(f.reason, "swipe-timeout");
+  f.session.play({Begin, 2000});
+  f.session.play({Change, 20000});
+  QCOMPARE(f.reason, "swipe-invalid");
+  f.failEnd = true;
+  f.session.play({Begin, 2000});
+  f.session.play({End, 10000});
+  QCOMPARE(f.reason, "swipe-end-failed");
+  QCOMPARE(f.posted.back(), Cancel);
+  QVERIFY(!f.fireTimer());
+}
+
 void ServerProxyTests::signedSwipeProgress()
 {
   using namespace deskflow::mac;

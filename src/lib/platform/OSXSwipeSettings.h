@@ -20,6 +20,8 @@ struct Swipe
   SwipePhase phase;
   int16_t progress;
   static constexpr int scale = 10000;
+  static constexpr double refreshSeconds = .9;
+  static constexpr double timeoutSeconds = 5.;
 };
 
 // The two low bits of each axis select three and four fingers independently.

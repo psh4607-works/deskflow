@@ -136,7 +136,10 @@ private Q_SLOTS:
     QCOMPARE(swipe->phase, SwipePhase::Begin);
     QCOMPARE(swipe->progress, -2727);
     gesture.update({4, .38, .5, 0, 2}, settings);
-    QVERIFY(!gesture.takeSwipe());
+    const auto held = gesture.takeSwipe();
+    QVERIFY(held);
+    QCOMPARE(held->progress, swipe->progress);
+    QCOMPARE(held->phase, SwipePhase::Change);
     gesture.update({4, .445, .5, 0, 3}, settings);
     swipe = gesture.takeSwipe();
     QVERIFY(swipe);
@@ -187,6 +190,39 @@ private Q_SLOTS:
     const auto reverse = gesture.takeSwipe();
     QVERIFY(reverse);
     QCOMPARE(reverse->progress, 9750);
+  }
+
+  void liveContactRefreshesSwipe()
+  {
+    Gesture gesture;
+    const SwipeSettings settings{SwipeSettings::four, SwipeSettings::four, true};
+    gesture.update({4, .5, .5}, settings);
+    gesture.update({4, .4, .5, 0, .1}, settings);
+    const auto start = gesture.takeSwipe();
+    QVERIFY(start);
+    for (int second = 1; second <= 12; ++second) {
+      gesture.update({4, .4, .5, 0, second + .1}, settings);
+      const auto refresh = gesture.takeSwipe();
+      QVERIFY(refresh);
+      QCOMPARE(refresh->phase, SwipePhase::Change);
+      QCOMPARE(refresh->progress, start->progress);
+    }
+    gesture.update({0, 0, 0, 0, 12.11}, settings);
+    const auto release = gesture.takeSwipe();
+    QVERIFY(release);
+    QCOMPARE(release->phase, SwipePhase::Cancel);
+  }
+
+  void missingReleaseDoesNotCompleteOnLateFrame()
+  {
+    Gesture gesture;
+    const SwipeSettings settings{SwipeSettings::four, SwipeSettings::four, true};
+    gesture.update({4, .5, .5}, settings);
+    gesture.update({4, .2, .5, 0, .1}, settings);
+    gesture.update({0, 0, 0, 0, 8}, settings);
+    const auto release = gesture.takeSwipe();
+    QVERIFY(release);
+    QCOMPARE(release->phase, SwipePhase::Cancel);
   }
 
   void swipeReleaseSpeed()

@@ -71,6 +71,12 @@ public:
   Action update(Frame frame, SwipeSettings swipes = {})
   {
     m_pending.reset();
+    if (m_tracking && (frame.time < m_lastContact || frame.time - m_lastContact >= Swipe::timeoutSeconds)) {
+      // A late release belongs to the expired gesture. Start fresh at the next contact.
+      *this = {};
+      m_pending = Swipe{SwipePhase::Cancel, 0};
+      return Action::None;
+    }
     if (m_tracking && (frame.fingers != m_start.fingers || swipes != m_swipes)) {
       const double distance = std::abs(m_progress);
       const double age = frame.time - m_previous.time;
@@ -104,6 +110,7 @@ public:
     const double elapsed = frame.time - m_start.time;
     if (swipes.continuous && SwipeSettings::accepts(swipes.horizontal, frame.fingers) &&
         (m_tracking || (std::abs(dx) >= .023 && std::abs(dx) > 1.5 * std::abs(dy)))) {
+      m_lastContact = frame.time;
       // Preserve the initial sensitivity: 22% of the pad moves half a Space.
       constexpr double fullTravel = .44;
       const double progress = std::clamp(dx / fullTravel, -1., 1.);
@@ -121,6 +128,11 @@ public:
         m_previous = frame;
         m_progress = progress;
         m_tracking = true;
+        m_lastSent = frame.time;
+      } else if (frame.time - m_lastSent >= Swipe::refreshSeconds) {
+        // Only real contact frames keep a stationary swipe alive. Do not refresh flick velocity.
+        m_pending = Swipe{SwipePhase::Change, static_cast<int16_t>(std::round(m_progress * Swipe::scale))};
+        m_lastSent = frame.time;
       }
       return Action::None;
     }
@@ -162,6 +174,8 @@ private:
   }
 
   std::optional<Swipe> m_pending;
+  double m_lastContact = 0;
+  double m_lastSent = 0;
   double m_progress = 0;
   bool m_tracking = false;
   bool m_fastOutward = false;

@@ -33,6 +33,9 @@
 ServerProxy::ServerProxy(Client *client, deskflow::IStream *stream, IEventQueue *events)
     : m_client(client),
       m_stream(stream),
+#ifdef Q_OS_MACOS
+      m_swipeSession(*events, [this](const char *event) { m_swipeDiagnostics.record(event); }),
+#endif
       m_events(events)
 {
   assert(m_client != nullptr);
@@ -56,6 +59,9 @@ ServerProxy::ServerProxy(Client *client, deskflow::IStream *stream, IEventQueue 
 
 ServerProxy::~ServerProxy()
 {
+#ifdef Q_OS_MACOS
+  stopSwipeInput();
+#endif
   setKeepAliveRate(-1.0);
   m_events->removeHandler(EventTypes::StreamInputReady, m_stream->getEventTarget());
   m_events->removeHandler(EventTypes::ClipboardSending, this);
@@ -233,10 +239,12 @@ ServerProxy::ConnectionResult ServerProxy::parseMessage(const uint8_t *code)
   else if (m_swipeEnabled && memcmp(code, deskflow::mac::swipeMessage, 4) == 0) {
     uint8_t phase = 0;
     int16_t progress = 0;
-    if (!ProtocolUtil::readf(m_stream, deskflow::mac::swipeMessage + 4, &phase, &progress))
+    if (!ProtocolUtil::readf(m_stream, deskflow::mac::swipeMessage + 4, &phase, &progress)) {
+      requestDisconnect("incomplete swipe message");
       return Disconnect;
+    }
     if (m_entered)
-      m_swipePlayer.play({static_cast<deskflow::mac::SwipePhase>(phase), progress});
+      m_swipeSession.play({static_cast<deskflow::mac::SwipePhase>(phase), progress});
   }
 #endif
   else if (memcmp(code, kMsgDMouseRelMove, 4) == 0) {
@@ -348,8 +356,19 @@ void ServerProxy::handleKeepAliveAlarm()
   requestDisconnect("server is not responding");
 }
 
+#ifdef Q_OS_MACOS
+void ServerProxy::stopSwipeInput()
+{
+  m_entered = false;
+  m_swipeSession.cancel("swipe-disconnect");
+}
+#endif
+
 void ServerProxy::requestDisconnect(const char *message)
 {
+#ifdef Q_OS_MACOS
+  stopSwipeInput();
+#endif
   m_events->addEvent(Event(
       EventTypes::ClientDisconnectRequested, m_stream->getEventTarget(),
       new Client::DisconnectRequest(Client::DisconnectRequest::Kind::Disconnect, message)
@@ -410,7 +429,7 @@ void ServerProxy::sendInfo(const ClientInfo &info)
   if (Settings::personalBuild()) {
     m_swipeEnabled = deskflow::mac::SwipePlayer::supported();
     if (!m_swipeEnabled)
-      m_swipePlayer.cancel();
+      m_swipeSession.cancel("swipe-unavailable");
     warpZone = deskflow::mac::SwipeSettings::current(m_swipeEnabled).encode();
   }
 #endif
@@ -541,7 +560,7 @@ void ServerProxy::enter()
 
   // forward
 #ifdef Q_OS_MACOS
-  m_swipePlayer.cancel();
+  m_swipeSession.cancel("swipe-reenter");
   m_entered = true;
 #endif
   m_client->enter(x, y, seqNum, static_cast<KeyModifierMask>(mask), false);
@@ -558,7 +577,7 @@ void ServerProxy::leave()
   // forward
 #ifdef Q_OS_MACOS
   m_entered = false;
-  m_swipePlayer.cancel();
+  m_swipeSession.cancel("swipe-leave");
 #endif
   m_client->leave();
 }

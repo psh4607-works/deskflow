@@ -14,7 +14,8 @@
 #include "deskflow/KeyTypes.h"
 
 #ifdef Q_OS_MACOS
-#include "platform/OSXSwipePlayer.h"
+#include "platform/OSXCursorDiagnostics.h"
+#include "platform/OSXSwipeSession.h"
 #endif
 
 class Client;
@@ -51,6 +52,9 @@ public:
   //! @name manipulators
   //@{
 
+#ifdef Q_OS_MACOS
+  void stopSwipeInput();
+#endif
   void onInfoChanged();
   bool onGrabClipboard(ClipboardID);
   void onClipboardChanged(ClipboardID, const IClipboard *);
@@ -118,7 +122,8 @@ private:
   deskflow::IStream *m_stream = nullptr;
 
 #ifdef Q_OS_MACOS
-  deskflow::mac::SwipePlayer m_swipePlayer;
+  deskflow::mac::CursorDiagnostics m_swipeDiagnostics{false};
+  deskflow::mac::SwipeSession m_swipeSession;
   bool m_swipeEnabled = false;
   bool m_entered = false;
 #endif

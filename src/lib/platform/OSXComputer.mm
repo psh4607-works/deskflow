@@ -1157,6 +1157,9 @@ void OSXComputer::sendSwipe(deskflow::mac::Swipe swipe)
   if (swipe.phase == deskflow::mac::SwipePhase::Begin &&
       (CGEventSourceFlagsState(kCGEventSourceStateHIDSystemState) & modifiers))
     return;
+  using enum deskflow::mac::SwipePhase;
+  if (swipe.phase != Change)
+    m_cursorDiagnostics.record(swipe.phase == Begin ? "swipe-begin" : swipe.phase == End ? "swipe-end" : "swipe-cancel");
   m_events->addEvent(Event(EventTypes::PrimaryComputerSwipe, getEventTarget(), new deskflow::mac::SwipeEvent(swipe)));
 }
 

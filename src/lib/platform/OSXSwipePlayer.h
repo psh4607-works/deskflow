@@ -87,48 +87,6 @@ public:
     return false;
   }
 
-  void play(Swipe swipe)
-  {
-    using enum SwipePhase;
-    if (swipe.progress < -Swipe::scale || swipe.progress > Swipe::scale) {
-      cancel();
-      return;
-    }
-    if (swipe.phase == Begin) {
-      cancel();
-      m_active = post(Begin, 0);
-    }
-    if (!m_active)
-      return;
-    if (swipe.phase == Begin || swipe.phase == Change) {
-      // Dock measures displacement in half-Spaces. End uses a signed direction.
-      constexpr double fullSpace = 2.;
-      if (!post(Change, fullSpace * swipe.progress / Swipe::scale))
-        cancel();
-    } else if (swipe.phase == End && (swipe.progress == Swipe::scale || swipe.progress == -Swipe::scale)) {
-      if (post(End, swipe.progress > 0 ? 1 : -1))
-        m_active = false;
-      else
-        cancel();
-    } else {
-      cancel();
-    }
-  }
-
-  void cancel()
-  {
-    if (m_active) {
-      post(SwipePhase::Cancel, 0);
-      m_active = false;
-    }
-  }
-
-  ~SwipePlayer()
-  {
-    cancel();
-  }
-
-private:
   static bool post(SwipePhase phase, double fraction)
   {
     auto event = createEvent(phase, fraction);
@@ -138,7 +96,5 @@ private:
     CFRelease(event);
     return true;
   }
-
-  bool m_active = false;
 };
 } // namespace deskflow::mac
